@@ -24,6 +24,7 @@ fun AppCompatActivity.attachDrawer() {
         R.string.drawer_open,
         R.string.drawer_close
     )
+    // listen for open and close so the icon can animate between a hamburger and an arrow
     drawerLayout.addDrawerListener(toggle)
     toggle.syncState()
     drawerLayout.post { toggle.syncState() }
@@ -37,6 +38,7 @@ fun AppCompatActivity.attachDrawer() {
     ViewCompat.requestApplyInsets(content)
 
     val navigationView = findViewById<NavigationView>(R.id.navView)
+    // runs when Home, List of trails or Add a trail is tapped
     navigationView.setNavigationItemSelectedListener { item ->
         drawerLayout.closeDrawer(GravityCompat.START)
         when (item.itemId) {
@@ -48,17 +50,22 @@ fun AppCompatActivity.attachDrawer() {
     }
 }
 
+// opens Home or the trail list without stacking a second copy of a screen that is already open
 private fun AppCompatActivity.openDrawerPage(destination: Class<out AppCompatActivity>) {
+    // this::class.java is the screen currently showing. destination is the screen the menu asked for.
     if (this::class.java == destination) {
         return
     }
     startActivity(
         Intent(this, destination).apply {
+            // CLEAR_TOP removes every screen stacked above an existing copy of the destination
+            // SINGLE_TOP reuses that destination instead of creating another one
             addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
     )
 }
 
+// add and edit are the same activity, so "Add a trail" has to avoid reopening an edit form
 private fun AppCompatActivity.openAddTrailPage() {
     val editingExistingTrail = this is AddEditActivity && intent.getLongExtra("id", -1L) != -1L
     if (this is AddEditActivity && !editingExistingTrail) {

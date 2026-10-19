@@ -17,6 +17,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
+// shows every trail, with filters for difficulty and location and a sort order
 class TrailListActivity : AppCompatActivity() {
 
     private lateinit var recyclerView: RecyclerView
@@ -28,8 +29,10 @@ class TrailListActivity : AppCompatActivity() {
     private lateinit var filtersPanel: View
 
     private var filtersExpanded = false
+    // stops the list refreshing while a spinner is being filled in code
     private var suppressSpinnerCallback = false
 
+    // any change to difficulty, location or sort rebuilds the visible list
     private val spinnerListener = object : AdapterView.OnItemSelectedListener {
         override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
             if (!suppressSpinnerCallback) {
@@ -76,10 +79,12 @@ class TrailListActivity : AppCompatActivity() {
         loadTrailsFromApi()
     }
 
+    // pulls walking trails from the Sport Ireland API once, then stores them in AppData
     private fun loadTrailsFromApi() {
         if (AppData.loadedFromApi || loadStarted) return
         loadStarted = true
 
+        // network work has to stay off the main thread
         Thread {
             val trails = try {
                 val connection = URL(TRAIL_API_URL).openConnection() as HttpURLConnection
@@ -102,6 +107,7 @@ class TrailListActivity : AppCompatActivity() {
                                     name = name,
                                     description = shortenDescription(item.optString("Description")),
                                     location = item.optString("County").trim(),
+                                    // the form only offers Easy, Moderate and Strenuous
                                     difficulty = if (difficulty == "Easy" || difficulty == "Strenuous") {
                                         difficulty
                                     } else {
@@ -119,6 +125,7 @@ class TrailListActivity : AppCompatActivity() {
                 emptyList()
             }
 
+            // adapter and toasts have to run back on the UI thread
             runOnUiThread {
                 if (trails.isEmpty()) {
                     loadStarted = false
@@ -137,6 +144,7 @@ class TrailListActivity : AppCompatActivity() {
         }.start()
     }
 
+    // keeps card text short and drops empty or "null" descriptions
     private fun shortenDescription(value: String): String {
         val text = value.replace("\\s+".toRegex(), " ").trim()
         if (text.isEmpty() || text.equals("null", ignoreCase = true)) {
@@ -147,6 +155,7 @@ class TrailListActivity : AppCompatActivity() {
         return text.substring(0, end).trimEnd() + "..."
     }
 
+    // coming back from add or edit should show the latest trails
     override fun onResume() {
         super.onResume()
         if (::adapter.isInitialized) {
@@ -155,6 +164,7 @@ class TrailListActivity : AppCompatActivity() {
         }
     }
 
+    // filters stay hidden until the user taps the toggle
     private fun setupFiltersToggle() {
         filtersPanel.visibility = View.GONE
         filtersToggle.setOnClickListener {
@@ -165,6 +175,7 @@ class TrailListActivity : AppCompatActivity() {
         updateFiltersToggleLabel()
     }
 
+    // shows how many filters are on, and an arrow for open or closed
     private fun updateFiltersToggleLabel() {
         val activeCount = countActiveFilters()
         val label = if (activeCount > 0) {
@@ -181,6 +192,7 @@ class TrailListActivity : AppCompatActivity() {
         }
     }
 
+    // "All" and the default sort do not count as active filters
     private fun countActiveFilters(): Int {
         val allLabel = getString(R.string.filter_all)
         val defaultSort = resources.getStringArray(R.array.sort_options).first()
@@ -219,6 +231,7 @@ class TrailListActivity : AppCompatActivity() {
         sortSpinner.onItemSelectedListener = spinnerListener
     }
 
+    // locations come from the trails themselves, so the list can change after a load or delete
     private fun setupLocationFilterOptions() {
         val allLabel = getString(R.string.filter_all)
         val previous = locationFilter.selectedItem?.toString()
@@ -227,6 +240,7 @@ class TrailListActivity : AppCompatActivity() {
             .distinct()
             .sorted()
 
+        // replacing the adapter fires onItemSelected, so the callback is paused
         suppressSpinnerCallback = true
         locationFilter.adapter = createFilterAdapter(locations)
         val index = locations.indexOf(previous).takeIf { it >= 0 } ?: 0
@@ -240,6 +254,7 @@ class TrailListActivity : AppCompatActivity() {
         }
     }
 
+    // applies the current filters and sort, then hands the result to the adapter
     private fun refreshList() {
         val allLabel = getString(R.string.filter_all)
         val selectedDifficulty = difficultyFilter.selectedItem?.toString() ?: allLabel
@@ -270,6 +285,7 @@ class TrailListActivity : AppCompatActivity() {
         }
     }
 
+    // the same screen handles add and edit; an id extra means edit
     private fun editTrail(trail: Trail) {
         val intent = Intent(this, AddEditActivity::class.java)
         intent.putExtra("id", trail.id)
@@ -283,8 +299,10 @@ class TrailListActivity : AppCompatActivity() {
     }
 
     companion object {
+        // shared so a second copy of this screen does not start another download
         private var loadStarted = false
 
+        // Sport Ireland walking routes, limited to 100 records
         private const val TRAIL_API_URL =
             "https://services-eu1.arcgis.com/CltcWyRoZmdwaB7T/ArcGIS/rest/services/" +
                 "GetIrelandActiveTrailRoutes/FeatureServer/0/query" +
