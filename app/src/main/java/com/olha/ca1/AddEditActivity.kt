@@ -1,15 +1,19 @@
 package com.olha.ca1
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.RatingBar
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 
 class AddEditActivity : AppCompatActivity() {
@@ -20,8 +24,29 @@ class AddEditActivity : AppCompatActivity() {
     private lateinit var difficultyInput: Spinner
     private lateinit var distanceInput: EditText
     private lateinit var ratingInput: RatingBar
+    private lateinit var imagePreview: ImageView
 
     private var editingId: Long? = null
+    private var selectedImageUri: Uri? = null
+
+    // gallery picker. a cancelled pick leaves the current preview alone
+    private val imagePicker =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+            if (uri != null) {
+                // keep access to the document uri so the list can still show it later
+                try {
+                    contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                } catch (_: SecurityException) {
+                    // some providers do not grant persistable access
+                }
+
+                selectedImageUri = uri
+                imagePreview.setImageURI(uri)
+            }
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -35,6 +60,12 @@ class AddEditActivity : AppCompatActivity() {
         difficultyInput = findViewById(R.id.difficultyInput)
         distanceInput = findViewById(R.id.distanceInput)
         ratingInput = findViewById(R.id.ratingInput)
+        imagePreview = findViewById(R.id.imageViewAdd)
+        showPreview(null)
+
+        findViewById<Button>(R.id.imagePickButton).setOnClickListener {
+            imagePicker.launch(arrayOf("image/*"))
+        }
 
         // ensure text fields accept letters 
         nameInput.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
@@ -86,6 +117,20 @@ class AddEditActivity : AppCompatActivity() {
         }
         distanceInput.setText(trail.distance.toString())
         ratingInput.rating = trail.rating.toFloat()
+
+        selectedImageUri = trail.imageUri?.let { Uri.parse(it) }
+        showPreview(selectedImageUri)
+    }
+
+    // placeholder until a photo is chosen or restored from the trail
+    private fun showPreview(uri: Uri?) {
+        if (uri != null) {
+            imagePreview.scaleType = ImageView.ScaleType.CENTER_CROP
+            imagePreview.setImageURI(uri)
+        } else {
+            imagePreview.scaleType = ImageView.ScaleType.CENTER
+            imagePreview.setImageResource(android.R.drawable.ic_menu_gallery)
+        }
     }
 
     private fun saveTrail() {
@@ -125,7 +170,8 @@ class AddEditActivity : AppCompatActivity() {
                     location = location,
                     difficulty = difficulty,
                     distance = distance,
-                    rating = rating
+                    rating = rating,
+                    imageUri = selectedImageUri?.toString()
                 )
             )
             Toast.makeText(this, "Trail created", Toast.LENGTH_SHORT).show()
@@ -138,7 +184,8 @@ class AddEditActivity : AppCompatActivity() {
                     location = location,
                     difficulty = difficulty,
                     distance = distance,
-                    rating = rating
+                    rating = rating,
+                    imageUri = selectedImageUri?.toString()
                 )
             )
             Toast.makeText(this, "Trail updated", Toast.LENGTH_SHORT).show()

@@ -1,11 +1,13 @@
 package com.olha.ca1
 
 import android.graphics.drawable.Drawable
+import android.net.Uri
 import android.text.SpannableString
 import android.text.style.ForegroundColorSpan
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.appcompat.view.ContextThemeWrapper
 import androidx.appcompat.widget.PopupMenu
@@ -23,6 +25,7 @@ class TrailAdapter(
 
     // holds the views for a single item_trail row so they are not looked up on every bind
     class TrailViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+        val trailImage: ImageView = itemView.findViewById(R.id.trailImage)
         val nameText: TextView = itemView.findViewById(R.id.nameText)
         val descriptionText: TextView = itemView.findViewById(R.id.descriptionText)
         val locationText: TextView = itemView.findViewById(R.id.locationText)
@@ -41,6 +44,15 @@ class TrailAdapter(
     override fun onBindViewHolder(holder: TrailViewHolder, position: Int) {
         val trail = trails[position]
         val context = holder.itemView.context
+
+        val imageUri = trail.imageUri?.let { Uri.parse(it) }
+        if (imageUri != null) {
+            holder.trailImage.scaleType = ImageView.ScaleType.CENTER_CROP
+            holder.trailImage.setImageURI(imageUri)
+        } else {
+            holder.trailImage.scaleType = ImageView.ScaleType.CENTER
+            holder.trailImage.setImageResource(android.R.drawable.ic_menu_gallery)
+        }
 
         holder.nameText.text = "${trail.id}: ${trail.name}"
         holder.descriptionText.text = trail.description

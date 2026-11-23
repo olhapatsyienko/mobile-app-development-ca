@@ -31,6 +31,7 @@ class TrailList {
             found.difficulty = trail.difficulty
             found.distance = trail.distance
             found.rating = trail.rating
+            found.imageUri = trail.imageUri
             true
         } else {
             false

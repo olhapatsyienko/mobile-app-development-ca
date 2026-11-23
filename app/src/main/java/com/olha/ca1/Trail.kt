@@ -9,5 +9,6 @@ data class Trail(
     var location: String = "",
     var difficulty: String = "",
     var distance: Double = 0.0,
-    var rating: Double = 0.0
+    var rating: Double = 0.0,
+    var imageUri: String? = null
 )
