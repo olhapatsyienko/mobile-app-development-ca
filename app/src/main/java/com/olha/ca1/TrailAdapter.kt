@@ -46,9 +46,10 @@ class TrailAdapter(
         val context = holder.itemView.context
 
         val imageUri = trail.imageUri?.let { Uri.parse(it) }
-        if (imageUri != null) {
+        val bitmap = imageUri?.let { TrailImages.load(context, it) }
+        if (bitmap != null) {
             holder.trailImage.scaleType = ImageView.ScaleType.CENTER_CROP
-            holder.trailImage.setImageURI(imageUri)
+            holder.trailImage.setImageBitmap(bitmap)
         } else {
             holder.trailImage.scaleType = ImageView.ScaleType.CENTER
             holder.trailImage.setImageResource(android.R.drawable.ic_menu_gallery)

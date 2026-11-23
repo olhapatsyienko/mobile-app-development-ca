@@ -33,7 +33,6 @@ class AddEditActivity : AppCompatActivity() {
     private val imagePicker =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             if (uri != null) {
-                // keep access to the document uri so the list can still show it later
                 try {
                     contentResolver.takePersistableUriPermission(
                         uri,
@@ -43,8 +42,13 @@ class AddEditActivity : AppCompatActivity() {
                     // some providers do not grant persistable access
                 }
 
-                selectedImageUri = uri
-                imagePreview.setImageURI(uri)
+                val stored = TrailImages.keep(this, uri)
+                if (stored == null) {
+                    Toast.makeText(this, "Couldn't read that photo", Toast.LENGTH_SHORT).show()
+                } else {
+                    selectedImageUri = stored
+                    showPreview(stored)
+                }
             }
         }
 
@@ -124,9 +128,10 @@ class AddEditActivity : AppCompatActivity() {
 
     // placeholder until a photo is chosen or restored from the trail
     private fun showPreview(uri: Uri?) {
-        if (uri != null) {
+        val bitmap = uri?.let { TrailImages.load(this, it) }
+        if (bitmap != null) {
             imagePreview.scaleType = ImageView.ScaleType.CENTER_CROP
-            imagePreview.setImageURI(uri)
+            imagePreview.setImageBitmap(bitmap)
         } else {
             imagePreview.scaleType = ImageView.ScaleType.CENTER
             imagePreview.setImageResource(android.R.drawable.ic_menu_gallery)
