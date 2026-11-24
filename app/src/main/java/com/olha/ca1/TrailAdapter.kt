@@ -1,11 +1,13 @@
 package com.olha.ca1
 
 import android.graphics.drawable.Drawable
+import android.net.Uri
 import android.text.SpannableString
 import android.text.style.ForegroundColorSpan
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.appcompat.view.ContextThemeWrapper
 import androidx.appcompat.widget.PopupMenu
@@ -14,13 +16,16 @@ import androidx.core.graphics.drawable.DrawableCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
 
+// one row per trail edit and delete are handed back to the list screen
 class TrailAdapter(
     private var trails: List<Trail>,
     private val onEdit: (Trail) -> Unit,
     private val onDelete: (Trail) -> Unit
 ) : RecyclerView.Adapter<TrailAdapter.TrailViewHolder>() {
 
+    // holds the views for a single item_trail row so they are not looked up on every bind
     class TrailViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+        val trailImage: ImageView = itemView.findViewById(R.id.trailImage)
         val nameText: TextView = itemView.findViewById(R.id.nameText)
         val descriptionText: TextView = itemView.findViewById(R.id.descriptionText)
         val locationText: TextView = itemView.findViewById(R.id.locationText)
@@ -28,15 +33,27 @@ class TrailAdapter(
         val moreButton: MaterialButton = itemView.findViewById(R.id.moreButton)
     }
 
+    // builds a new row when the list needs one that is not already on screen
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): TrailViewHolder {
         val view = LayoutInflater.from(parent.context)
             .inflate(R.layout.item_trail, parent, false)
         return TrailViewHolder(view)
     }
 
+    // fills a recycled row with the trail at this position
     override fun onBindViewHolder(holder: TrailViewHolder, position: Int) {
         val trail = trails[position]
         val context = holder.itemView.context
+
+        val imageUri = trail.imageUri?.let { Uri.parse(it) }
+        val bitmap = imageUri?.let { TrailImages.load(context, it) }
+        if (bitmap != null) {
+            holder.trailImage.scaleType = ImageView.ScaleType.CENTER_CROP
+            holder.trailImage.setImageBitmap(bitmap)
+        } else {
+            holder.trailImage.scaleType = ImageView.ScaleType.CENTER
+            holder.trailImage.setImageResource(android.R.drawable.ic_menu_gallery)
+        }
 
         holder.nameText.text = "${trail.id}: ${trail.name}"
         holder.descriptionText.text = trail.description
@@ -44,6 +61,7 @@ class TrailAdapter(
         holder.detailsText.text =
             "Difficulty: ${trail.difficulty}  |  ${trail.distance} km  |  Rating: ${trail.rating}"
 
+        // the overflow button opens Edit and Delete for this trail
         holder.moreButton.setOnClickListener { view ->
             val popupContext = ContextThemeWrapper(context, R.style.ThemeOverlay_HikingHub_PopupMenu)
             PopupMenu(popupContext, view).apply {
@@ -53,6 +71,7 @@ class TrailAdapter(
                 val forest = ContextCompat.getColor(context, R.color.forest)
                 val orange = ContextCompat.getColor(context, R.color.trail_orange)
 
+                // edit stays forest green and Delete uses the trail orange
                 menu.findItem(R.id.action_edit).apply {
                     title = coloredTitle("Edit", forest)
                     icon = tintedIcon(
@@ -86,12 +105,14 @@ class TrailAdapter(
         }
     }
 
+    // menu titles are plain strings, so the colour is applied with a span
     private fun coloredTitle(text: String, color: Int): CharSequence {
         return SpannableString(text).apply {
             setSpan(ForegroundColorSpan(color), 0, length, 0)
         }
     }
 
+    // mutate first so tinting this icon does not change other uses of the same drawable
     private fun tintedIcon(drawable: Drawable?, color: Int): Drawable? {
         return drawable?.mutate()?.let {
             DrawableCompat.wrap(it).also { wrapped ->
@@ -102,6 +123,7 @@ class TrailAdapter(
 
     override fun getItemCount(): Int = trails.size
 
+    // the list screen calls this after a filter, sort, load or delete
     fun updateTrails(newTrails: List<Trail>) {
         trails = newTrails
         notifyDataSetChanged()
