@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.widget.Button
 import android.widget.ImageView
 import androidx.activity.enableEdgeToEdge
@@ -31,8 +33,9 @@ class MainActivity : AppCompatActivity() {
         showHomePhoto()
     }
 
-    // the first jpg, png, or webp in assets/photos
+    // the first jpg png or webp in assets/photos
     private fun showHomePhoto() {
+        val frame = findViewById<View>(R.id.homePhotoFrame)
         val photo = findViewById<ImageView>(R.id.homePhoto)
         val fileName = assets.list("photos").orEmpty()
             .filter { name ->
@@ -41,13 +44,46 @@ class MainActivity : AppCompatActivity() {
             .sorted()
             .firstOrNull()
         val bitmap = fileName?.let { decodeAsset("photos/$it") }
+        val content = findViewById<View>(R.id.homeContent)
         if (bitmap == null) {
-            photo.visibility = View.GONE
+            // no photo: keep the title block centred on the page
+            frame.visibility = View.GONE
+            (content.layoutParams as ViewGroup.MarginLayoutParams).topMargin = 0
+            content.requestLayout()
             return
         }
-        photo.clipToOutline = true
         photo.setImageBitmap(bitmap)
-        photo.visibility = View.VISIBLE
+        findViewById<View>(R.id.homeTopSpace).visibility = View.GONE
+        findViewById<View>(R.id.homeBottomSpace).visibility = View.GONE
+        frame.visibility = View.VISIBLE
+
+        // photo fades in while slowly settling from a slight zoom
+        frame.alpha = 0f
+        photo.scaleX = 1.08f
+        photo.scaleY = 1.08f
+        frame.animate()
+            .alpha(1f)
+            .setDuration(900)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
+        photo.animate()
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(2400)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
+
+        // title block rises in just after the photo
+        val rise = 24f * resources.displayMetrics.density
+        content.alpha = 0f
+        content.translationY = rise
+        content.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setStartDelay(250)
+            .setDuration(800)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
     }
 
     private fun decodeAsset(path: String): Bitmap? {

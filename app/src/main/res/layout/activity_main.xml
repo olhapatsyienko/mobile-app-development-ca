@@ -21,13 +21,40 @@
             android:theme="@style/ThemeOverlay.AppCompat.Dark.ActionBar"
             app:titleTextColor="@color/sand" />
 
-        <LinearLayout
+        <!-- photo fills the space above the title and fades into the background -->
+        <FrameLayout
+            android:id="@+id/homePhotoFrame"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:gravity="center"
+            android:foreground="@drawable/bg_home_photo_overlay"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/homePhoto"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="Home photo"
+                android:scaleType="centerCrop" />
+
+        </FrameLayout>
+
+        <!-- takes the photo's place when there is no photo, so the title stays centred -->
+        <Space
+            android:id="@+id/homeTopSpace"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <LinearLayout
+            android:id="@+id/homeContent"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="-56dp"
+            android:gravity="center_horizontal"
             android:orientation="vertical"
-            android:paddingHorizontal="40dp">
+            android:paddingHorizontal="40dp"
+            android:paddingBottom="40dp">
 
             <TextView
                 android:id="@+id/mainTitle"
@@ -43,7 +70,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="6dp"
                 android:alpha="0.7"
                 android:text="Find your next trail"
                 android:textColor="@color/forest"
@@ -52,35 +79,24 @@
             <View
                 android:layout_width="40dp"
                 android:layout_height="3dp"
-                android:layout_marginTop="20dp"
+                android:layout_marginTop="18dp"
                 android:background="@color/trail_orange" />
-
-            <ImageView
-                android:id="@+id/homePhoto"
-                android:layout_width="match_parent"
-                android:layout_height="220dp"
-                android:layout_marginTop="28dp"
-                android:background="@drawable/bg_outline"
-                android:contentDescription="Home photo"
-                android:scaleType="centerCrop"
-                android:visibility="gone" />
-
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:paddingHorizontal="40dp"
-            android:paddingBottom="40dp">
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/viewTrailsButton"
                 style="@style/Widget.HikingHub.Button.Primary"
                 android:layout_width="match_parent"
+                android:layout_marginTop="32dp"
                 android:text="Discover" />
 
         </LinearLayout>
+
+        <!-- with no photo this balances homeTopSpace; hidden when the photo shows -->
+        <Space
+            android:id="@+id/homeBottomSpace"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
     </LinearLayout>
 
     <com.google.android.material.navigation.NavigationView

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- drawn over the home photo: shade under the toolbar, fade into the sand at the bottom -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <item
+        android:height="72dp"
+        android:gravity="top|fill_horizontal">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:startColor="#8026422A"
+                android:endColor="#0026422A" />
+        </shape>
+    </item>
+
+    <item
+        android:height="220dp"
+        android:gravity="bottom|fill_horizontal">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:centerY="0.55"
+                android:startColor="#00FFEEBC"
+                android:centerColor="#A6FFEEBC"
+                android:endColor="@color/sand" />
+        </shape>
+    </item>
+
+</layer-list>
