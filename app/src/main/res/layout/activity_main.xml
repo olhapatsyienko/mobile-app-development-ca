@@ -55,6 +55,16 @@
                 android:layout_marginTop="20dp"
                 android:background="@color/trail_orange" />
 
+            <ImageView
+                android:id="@+id/homePhoto"
+                android:layout_width="match_parent"
+                android:layout_height="220dp"
+                android:layout_marginTop="28dp"
+                android:background="@drawable/bg_outline"
+                android:contentDescription="Home photo"
+                android:scaleType="centerCrop"
+                android:visibility="gone" />
+
         </LinearLayout>
 
         <LinearLayout
