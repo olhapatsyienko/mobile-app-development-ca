@@ -196,6 +196,7 @@ class AddEditActivity : AppCompatActivity() {
             Toast.makeText(this, "Trail updated", Toast.LENGTH_SHORT).show()
         }
 
+        TrailCloud.save(this)
         finish()
     }
 

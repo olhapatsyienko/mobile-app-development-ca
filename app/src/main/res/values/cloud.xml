@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      The trail list is one JSON tree in Firebase Realtime Database.
+      The database URL is at the top of Realtime Database in the Firebase console.
+      Leave firebase_database_url empty to keep trails on this phone only.
+
+      Rules for this assignment. These do not expire:
+
+      {
+        "rules": {
+          ".read": true,
+          ".write": true
+        }
+      }
+    -->
+    <string name="firebase_api_key" translatable="false">AIzaSyBaWdEEqEaS0ynUzIll8PrKC1C4Nq8ctM0</string>
+    <string name="firebase_app_id" translatable="false">1:157634742731:android:760109439271382fd38e4e</string>
+    <string name="firebase_project_id" translatable="false">trail-hub-4293e</string>
+    <string name="firebase_database_url" translatable="false">https://trail-hub-4293e-default-rtdb.europe-west1.firebasedatabase.app</string>
+</resources>

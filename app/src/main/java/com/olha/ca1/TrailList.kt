@@ -22,6 +22,13 @@ class TrailList {
         incoming.forEach { create(it) }
     }
 
+    // puts a saved list back as it was, including the ids
+    fun restore(saved: List<Trail>) {
+        trails.clear()
+        trails.addAll(saved)
+        lastId.set(saved.maxOfOrNull { it.id } ?: 0L)
+    }
+
     fun update(trail: Trail): Boolean {
         val found = findOne(trail.id)
         return if (found != null) {

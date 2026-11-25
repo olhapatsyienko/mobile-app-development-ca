@@ -76,11 +76,36 @@ class TrailListActivity : AppCompatActivity() {
             finish()
         }
 
-        loadTrailsFromApi()
+        loadTrails()
+    }
+
+    // cloud file first. the Sport Ireland list is only the first upload, when that file is missing.
+    private fun loadTrails() {
+        if (AppData.loadedFromCloud || AppData.loadedFromApi) return
+        TrailCloud.load(this) { result ->
+            if (isDestroyed) return@load
+            when (result) {
+                TrailCloud.Result.FOUND -> {
+                    setupLocationFilterOptions()
+                    refreshList()
+                }
+                TrailCloud.Result.MISSING -> fetchSportIreland(uploadToCloud = true)
+                TrailCloud.Result.OFF -> fetchSportIreland(uploadToCloud = false)
+                TrailCloud.Result.FAILED -> {
+                    Toast.makeText(
+                        this,
+                        "Couldn't reach the database. Showing the trails on this phone.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    setupLocationFilterOptions()
+                    refreshList()
+                }
+            }
+        }
     }
 
     // pulls walking trails from the Sport Ireland API once, then stores them in AppData
-    private fun loadTrailsFromApi() {
+    private fun fetchSportIreland(uploadToCloud: Boolean) {
         if (AppData.loadedFromApi || loadStarted) return
         loadStarted = true
 
@@ -136,6 +161,7 @@ class TrailListActivity : AppCompatActivity() {
                 }
                 AppData.trails.replaceAll(trails)
                 AppData.loadedFromApi = true
+                if (uploadToCloud) TrailCloud.save(this)
                 if (!isDestroyed && ::adapter.isInitialized) {
                     setupLocationFilterOptions()
                     refreshList()
@@ -294,6 +320,7 @@ class TrailListActivity : AppCompatActivity() {
 
     private fun deleteTrail(trail: Trail) {
         AppData.trails.delete(trail.id)
+        TrailCloud.save(this)
         setupLocationFilterOptions()
         refreshList()
     }
