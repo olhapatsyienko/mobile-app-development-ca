@@ -83,6 +83,8 @@ object TrailCloud {
                     .put("name", trail.name)
                     .put("description", trail.description)
                     .put("location", trail.location)
+                    .put("latitude", trail.latitude ?: JSONObject.NULL)
+                    .put("longitude", trail.longitude ?: JSONObject.NULL)
                     .put("difficulty", trail.difficulty)
                     .put("distance", trail.distance)
                     .put("rating", trail.rating)
@@ -143,7 +145,7 @@ object TrailCloud {
     }
 
     private fun trailMap(trail: Trail): Map<String, Any> {
-        return mapOf(
+        val values = mutableMapOf<String, Any>(
             "id" to trail.id,
             "name" to trail.name,
             "description" to trail.description,
@@ -152,6 +154,9 @@ object TrailCloud {
             "distance" to trail.distance,
             "rating" to trail.rating
         )
+        trail.latitude?.let { values["latitude"] = it }
+        trail.longitude?.let { values["longitude"] = it }
+        return values
     }
 
     private fun fromSnapshot(snap: DataSnapshot): ArrayList<Trail>? {
@@ -164,6 +169,8 @@ object TrailCloud {
                             name = child.child("name").getValue(String::class.java) ?: "",
                             description = child.child("description").getValue(String::class.java) ?: "",
                             location = child.child("location").getValue(String::class.java) ?: "",
+                            latitude = optionalDouble(child, "latitude"),
+                            longitude = optionalDouble(child, "longitude"),
                             difficulty = child.child("difficulty").getValue(String::class.java) ?: "",
                             distance = doubleValue(child, "distance"),
                             rating = doubleValue(child, "rating")
@@ -186,6 +193,20 @@ object TrailCloud {
         }
     }
 
+    // a missing coordinate stays empty. 0.0 would be a real point in the Gulf of Guinea
+    private fun optionalDouble(snap: DataSnapshot, key: String): Double? {
+        val child = snap.child(key)
+        if (!child.exists()) return null
+        return when (val value = child.value) {
+            null -> null
+            is Double -> value
+            is Long -> value.toDouble()
+            is Int -> value.toDouble()
+            is String -> value.toDoubleOrNull()
+            else -> null
+        }
+    }
+
     private fun doubleValue(snap: DataSnapshot, key: String): Double {
         return when (val value = snap.child(key).value) {
             is Double -> value
@@ -194,6 +215,12 @@ object TrailCloud {
             is String -> value.toDoubleOrNull() ?: 0.0
             else -> 0.0
         }
+    }
+
+    private fun optionalDouble(item: JSONObject, key: String): Double? {
+        if (!item.has(key) || item.isNull(key)) return null
+        val value = item.optDouble(key)
+        return value.takeUnless { it.isNaN() }
     }
 
     private fun parse(bytes: ByteArray): ArrayList<Trail>? {
@@ -209,6 +236,8 @@ object TrailCloud {
                             name = item.optString("name"),
                             description = item.optString("description"),
                             location = item.optString("location"),
+                            latitude = optionalDouble(item, "latitude"),
+                            longitude = optionalDouble(item, "longitude"),
                             difficulty = item.optString("difficulty"),
                             distance = item.optDouble("distance", 0.0),
                             rating = item.optDouble("rating", 0.0),

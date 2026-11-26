@@ -7,6 +7,8 @@ data class Trail(
     var name: String = "",
     var description: String = "",
     var location: String = "",
+    var latitude: Double? = null,
+    var longitude: Double? = null,
     var difficulty: String = "",
     var distance: Double = 0.0,
     var rating: Double = 0.0,
