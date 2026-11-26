@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "157634742731",
+    "project_id": "trail-hub-4293e",
+    "storage_bucket": "trail-hub-4293e.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:157634742731:android:760109439271382fd38e4e",
+        "android_client_info": {
+          "package_name": "com.olha.ca1"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBaWdEEqEaS0ynUzIll8PrKC1C4Nq8ctM0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -5,6 +5,7 @@ package com.olha.ca1
 object AppData {
     val trails = TrailList()
     var loadedFromApi = false
+    var loadedFromCloud = false
 
     init {
         trails.create(
