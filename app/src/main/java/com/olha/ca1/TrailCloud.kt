@@ -193,7 +193,7 @@ object TrailCloud {
         }
     }
 
-    // a missing coordinate stays empty. 0.0 would be a real point in the Gulf of Guinea
+    // a missing coordinate stays empty. 0.0 would be a real point in the Gulf of Guinea :)
     private fun optionalDouble(snap: DataSnapshot, key: String): Double? {
         val child = snap.child(key)
         if (!child.exists()) return null
