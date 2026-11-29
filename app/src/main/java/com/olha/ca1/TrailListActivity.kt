@@ -88,6 +88,7 @@ class TrailListActivity : AppCompatActivity() {
                 TrailCloud.Result.FOUND -> {
                     setupLocationFilterOptions()
                     refreshList()
+                    if (trailsMissingPoint()) fillMissingCoordinates()
                 }
                 TrailCloud.Result.MISSING -> fetchSportIreland(uploadToCloud = true)
                 TrailCloud.Result.OFF -> fetchSportIreland(uploadToCloud = false)
@@ -112,40 +113,7 @@ class TrailListActivity : AppCompatActivity() {
         // network work has to stay off the main thread
         Thread {
             val trails = try {
-                val connection = URL(TRAIL_API_URL).openConnection() as HttpURLConnection
-                connection.connectTimeout = 15000
-                connection.readTimeout = 15000
-                try {
-                    if (connection.responseCode != HttpURLConnection.HTTP_OK) error("request failed")
-                    val features = JSONObject(
-                        connection.inputStream.bufferedReader().use { it.readText() }
-                    ).getJSONArray("features")
-                    buildList {
-                        for (index in 0 until features.length()) {
-                            val item = features.getJSONObject(index).optJSONObject("attributes") ?: continue
-                            val name = item.optString("Name").trim()
-                            if (name.isEmpty()) continue
-                            val difficulty = item.optString("Difficulty").trim()
-                            val distance = item.optDouble("LengthKm", 0.0)
-                            add(
-                                Trail(
-                                    name = name,
-                                    description = shortenDescription(item.optString("Description")),
-                                    location = item.optString("County").trim(),
-                                    // the form only offers Easy, Moderate and Strenuous
-                                    difficulty = if (difficulty == "Easy" || difficulty == "Strenuous") {
-                                        difficulty
-                                    } else {
-                                        "Moderate"
-                                    },
-                                    distance = if (distance.isNaN()) 0.0 else distance
-                                )
-                            )
-                        }
-                    }
-                } finally {
-                    connection.disconnect()
-                }
+                downloadTrails()
             } catch (_: Exception) {
                 emptyList()
             }
@@ -168,6 +136,88 @@ class TrailListActivity : AppCompatActivity() {
                 }
             }
         }.start()
+    }
+
+    // a saved list from before coordinates were stored still needs a point for each known route
+    private fun fillMissingCoordinates() {
+        Thread {
+            val located = try {
+                downloadTrails()
+            } catch (_: Exception) {
+                emptyList()
+            }
+            runOnUiThread {
+                if (isDestroyed || located.isEmpty()) return@runOnUiThread
+                val byName = located.associateBy { it.name.trim().lowercase() }
+                var changed = false
+                for (trail in AppData.trails.findAll()) {
+                    if (trail.latitude != null && trail.longitude != null) continue
+                    val match = byName[trail.name.trim().lowercase()] ?: continue
+                    val latitude = match.latitude ?: continue
+                    val longitude = match.longitude ?: continue
+                    trail.latitude = latitude
+                    trail.longitude = longitude
+                    changed = true
+                }
+                if (changed) TrailCloud.save(this)
+            }
+        }.start()
+    }
+
+    private fun trailsMissingPoint(): Boolean {
+        return AppData.trails.findAll().any { it.latitude == null || it.longitude == null }
+    }
+
+    private fun downloadTrails(): List<Trail> {
+        val connection = URL(TRAIL_API_URL).openConnection() as HttpURLConnection
+        connection.connectTimeout = 15000
+        connection.readTimeout = 15000
+        try {
+            if (connection.responseCode != HttpURLConnection.HTTP_OK) error("request failed")
+            val features = JSONObject(
+                connection.inputStream.bufferedReader().use { it.readText() }
+            ).getJSONArray("features")
+            return buildList {
+                for (index in 0 until features.length()) {
+                    val feature = features.getJSONObject(index)
+                    val item = feature.optJSONObject("attributes") ?: continue
+                    val name = item.optString("Name").trim()
+                    if (name.isEmpty()) continue
+                    val difficulty = item.optString("Difficulty").trim()
+                    val distance = item.optDouble("LengthKm", 0.0)
+                    val start = routeStart(feature)
+                    add(
+                        Trail(
+                            name = name,
+                            description = shortenDescription(item.optString("Description")),
+                            location = item.optString("County").trim(),
+                            latitude = start?.first,
+                            longitude = start?.second,
+                            // the form only offers Easy, Moderate and Strenuous
+                            difficulty = if (difficulty == "Easy" || difficulty == "Strenuous") {
+                                difficulty
+                            } else {
+                                "Moderate"
+                            },
+                            distance = if (distance.isNaN()) 0.0 else distance
+                        )
+                    )
+                }
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    // ArcGIS sends [longitude, latitude]. the pin is the start of the route.
+    private fun routeStart(feature: JSONObject): Pair<Double, Double>? {
+        val paths = feature.optJSONObject("geometry")?.optJSONArray("paths") ?: return null
+        val path = paths.optJSONArray(0) ?: return null
+        val point = path.optJSONArray(0) ?: return null
+        val longitude = point.optDouble(0, Double.NaN)
+        val latitude = point.optDouble(1, Double.NaN)
+        if (longitude.isNaN() || latitude.isNaN()) return null
+        return latitude to longitude
     }
 
     // keeps card text short and drops empty or "null" descriptions
@@ -329,12 +379,14 @@ class TrailListActivity : AppCompatActivity() {
         // shared so a second copy of this screen does not start another download
         private var loadStarted = false
 
-        // Sport Ireland walking routes, limited to 100 records
+        // Sport Ireland walking routes, limited to 100 records.
+        // geometry is the route line in latitude/longitude. the offset keeps that download small.
         private const val TRAIL_API_URL =
             "https://services-eu1.arcgis.com/CltcWyRoZmdwaB7T/ArcGIS/rest/services/" +
                 "GetIrelandActiveTrailRoutes/FeatureServer/0/query" +
                 "?where=Activity%3D%27Walking%27" +
                 "&outFields=Name,Description,County,Difficulty,LengthKm" +
-                "&returnGeometry=false&f=json&resultRecordCount=100"
+                "&returnGeometry=true&outSR=4326&maxAllowableOffset=0.0001&geometryPrecision=5" +
+                "&f=json&resultRecordCount=100"
     }
 }
