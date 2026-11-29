@@ -1,12 +1,15 @@
 package com.olha.ca1
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import org.osmdroid.config.Configuration
@@ -17,12 +20,22 @@ import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.MapEventsOverlay
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.infowindow.MarkerInfoWindow
+import org.osmdroid.views.overlay.mylocation.GpsMyLocationProvider
+import org.osmdroid.views.overlay.mylocation.MyLocationNewOverlay
 
 class MapPickerActivity : AppCompatActivity() {
     private lateinit var map: MapView
     private var selectedPoint: GeoPoint? = null
     private var marker: Marker? = null
     private var chosenTitle: String = "Selected location"
+    private var myLocation: MyLocationNewOverlay? = null
+
+    private val locationPermission =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+            val allowed = granted[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                granted[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+            if (allowed) showMyLocation()
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -64,6 +77,7 @@ class MapPickerActivity : AppCompatActivity() {
             setSelectedPoint(start)
         }
         showExistingMarkers()
+        requestLocationIfNeeded()
 
         findViewById<Button>(R.id.confirmLocationButton).setOnClickListener {
             val point = selectedPoint ?: return@setOnClickListener
@@ -104,11 +118,58 @@ class MapPickerActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         map.onResume()
+        myLocation?.enableMyLocation()
     }
 
     override fun onPause() {
+        myLocation?.disableMyLocation()
         map.onPause()
         super.onPause()
+    }
+
+    private fun requestLocationIfNeeded() {
+        if (locationGranted()) {
+            showMyLocation()
+        } else {
+            locationPermission.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
+        }
+    }
+
+    private fun locationGranted(): Boolean {
+        val fine = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        return fine || coarse
+    }
+
+    // the person marker is drawn above the pins. a denied permission leaves the map unchanged
+    private fun showMyLocation() {
+        val overlay = myLocation ?: MyLocationNewOverlay(GpsMyLocationProvider(this), map).also {
+            it.isOptionsMenuEnabled = false
+            myLocation = it
+            map.overlays.add(it)
+        }
+        overlay.enableMyLocation()
+
+        // a passed-in point or a tap before the fix arrives, keeps the camera where it is
+        if (selectedPoint != null) return
+        overlay.runOnFirstFix {
+            val point = overlay.myLocation ?: return@runOnFirstFix
+            runOnUiThread {
+                if (isDestroyed || selectedPoint != null) return@runOnUiThread
+                map.controller.setCenter(point)
+            }
+        }
     }
 
     private fun showExistingMarkers() {
