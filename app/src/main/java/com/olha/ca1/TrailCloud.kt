@@ -4,8 +4,6 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
-import com.google.firebase.FirebaseApp
-import com.google.firebase.FirebaseOptions
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.FirebaseDatabase
@@ -26,7 +24,7 @@ object TrailCloud {
         val node = database(appContext)
         if (node == null) {
             // cloud is off or could not start. a file from the last run still survives a restart.
-            onDone(if (restoreLocal(appContext)) Result.FOUND else if (ready(appContext)) Result.FAILED else Result.OFF)
+            onDone(if (restoreLocal(appContext)) Result.FOUND else if (AppFirebase.ready(appContext)) Result.FAILED else Result.OFF)
             return
         }
 
@@ -115,29 +113,10 @@ object TrailCloud {
         }
     }
 
-    private fun ready(context: Context): Boolean {
-        return context.getString(R.string.firebase_api_key).isNotBlank() &&
-            context.getString(R.string.firebase_app_id).isNotBlank() &&
-            context.getString(R.string.firebase_project_id).isNotBlank() &&
-            context.getString(R.string.firebase_database_url).isNotBlank()
-    }
-
     @Synchronized
     private fun database(context: Context): DatabaseReference? {
-        if (!ready(context)) return null
+        if (AppFirebase.start(context) == null) return null
         return try {
-            if (FirebaseApp.getApps(context).isEmpty()) {
-                val url = context.getString(R.string.firebase_database_url).trim().trimEnd('/')
-                FirebaseApp.initializeApp(
-                    context,
-                    FirebaseOptions.Builder()
-                        .setApiKey(context.getString(R.string.firebase_api_key))
-                        .setApplicationId(context.getString(R.string.firebase_app_id))
-                        .setProjectId(context.getString(R.string.firebase_project_id))
-                        .setDatabaseUrl(url)
-                        .build()
-                )
-            }
             FirebaseDatabase.getInstance().reference.child(NODE)
         } catch (_: Exception) {
             null

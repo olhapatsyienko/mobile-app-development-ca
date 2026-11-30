@@ -10,8 +10,13 @@ import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.google.android.gms.tasks.Task
+import com.google.firebase.auth.AuthResult
+import com.google.firebase.auth.FirebaseAuth
 
 class LoginActivity : AppCompatActivity() {
+
+    private var busy = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -23,23 +28,59 @@ class LoginActivity : AppCompatActivity() {
             insets
         }
 
-        findViewById<View>(R.id.logInButton).setOnClickListener { continueIfValid() }
-        findViewById<View>(R.id.signUpButton).setOnClickListener { continueIfValid() }
+        findViewById<View>(R.id.logInButton).setOnClickListener {
+            submit { auth, email, password -> auth.signInWithEmailAndPassword(email, password) }
+        }
+        findViewById<View>(R.id.signUpButton).setOnClickListener {
+            submit { auth, email, password -> auth.createUserWithEmailAndPassword(email, password) }
+        }
     }
 
-    // The form is only checked here. Email and password are not written anywhere.
-    private fun continueIfValid() {
+    // password is sent to Firebase Authentication. it is not stored on the phone or under /trails.
+    private fun submit(call: (FirebaseAuth, String, String) -> Task<AuthResult>) {
+        if (busy) return
         val email = findViewById<EditText>(R.id.emailInput).text.toString().trim()
         val password = findViewById<EditText>(R.id.passwordInput).text.toString()
-        val message = formProblem(email, password)
-        val formMessage = findViewById<TextView>(R.id.formMessage)
-        if (message != null) {
-            formMessage.text = message
-            formMessage.visibility = View.VISIBLE
+        val problem = formProblem(email, password)
+        if (problem != null) {
+            show(problem)
             return
         }
-        formMessage.visibility = View.GONE
-        startActivity(Intent(this, MainActivity::class.java))
+        val app = AppFirebase.start(this)
+        if (app == null) {
+            show("Couldn't reach the account service.")
+            return
+        }
+        busy = true
+        setFormEnabled(false)
+        call(FirebaseAuth.getInstance(app), email, password)
+            .addOnSuccessListener {
+                if (isDestroyed) return@addOnSuccessListener
+                busy = false
+                setFormEnabled(true)
+                findViewById<TextView>(R.id.formMessage).visibility = View.GONE
+                startActivity(Intent(this, MainActivity::class.java))
+            }
+            .addOnFailureListener { error ->
+                if (isDestroyed) return@addOnFailureListener
+                busy = false
+                setFormEnabled(true)
+                show(error.localizedMessage ?: "Couldn't sign in.")
+            }
+    }
+
+    private fun setFormEnabled(enabled: Boolean) {
+        findViewById<View>(R.id.logInButton).isEnabled = enabled
+        findViewById<View>(R.id.signUpButton).isEnabled = enabled
+        findViewById<View>(R.id.emailInput).isEnabled = enabled
+        findViewById<View>(R.id.passwordInput).isEnabled = enabled
+    }
+
+    private fun show(message: String) {
+        findViewById<TextView>(R.id.formMessage).apply {
+            text = message
+            visibility = View.VISIBLE
+        }
     }
 
     companion object {

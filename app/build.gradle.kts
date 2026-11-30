@@ -43,6 +43,12 @@ dependencies {
     implementation("org.osmdroid:osmdroid-android:6.1.20")
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.database)
+    // 25.0.0 needs Kotlin 2.4. this project is on 2.2, so stay on the last auth release it can compile.
+    implementation(libs.firebase.auth) {
+        version {
+            strictly("24.1.0")
+        }
+    }
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
