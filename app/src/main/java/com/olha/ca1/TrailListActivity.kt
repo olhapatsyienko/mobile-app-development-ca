@@ -13,9 +13,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 
 // shows every trail, with filters for difficulty and location and a sort order
 class TrailListActivity : AppCompatActivity() {
@@ -81,154 +78,26 @@ class TrailListActivity : AppCompatActivity() {
 
     // cloud file first. the Sport Ireland list is only the first upload, when that file is missing.
     private fun loadTrails() {
-        if (AppData.loadedFromCloud || AppData.loadedFromApi) return
-        TrailCloud.load(this) { result ->
-            if (isDestroyed) return@load
+        TrailRoutes.ensure(this) { result ->
+            if (isDestroyed) return@ensure
             when (result) {
-                TrailCloud.Result.FOUND -> {
-                    setupLocationFilterOptions()
-                    refreshList()
-                    if (trailsMissingPoint()) fillMissingCoordinates()
-                }
-                TrailCloud.Result.MISSING -> fetchSportIreland(uploadToCloud = true)
-                TrailCloud.Result.OFF -> fetchSportIreland(uploadToCloud = false)
-                TrailCloud.Result.FAILED -> {
-                    Toast.makeText(
-                        this,
-                        "Couldn't reach the database. Showing the trails on this phone.",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                    setupLocationFilterOptions()
-                    refreshList()
-                }
+                TrailRoutes.Load.FAILED -> Toast.makeText(
+                    this,
+                    "Couldn't reach the database. Showing the trails on this phone.",
+                    Toast.LENGTH_SHORT
+                ).show()
+                TrailRoutes.Load.EMPTY -> Toast.makeText(
+                    this,
+                    "Couldn't load trails. Showing the saved ones.",
+                    Toast.LENGTH_SHORT
+                ).show()
+                TrailRoutes.Load.READY -> Unit
+            }
+            if (::adapter.isInitialized) {
+                setupLocationFilterOptions()
+                refreshList()
             }
         }
-    }
-
-    // pulls walking trails from the Sport Ireland API once, then stores them in AppData
-    private fun fetchSportIreland(uploadToCloud: Boolean) {
-        if (AppData.loadedFromApi || loadStarted) return
-        loadStarted = true
-
-        // network work has to stay off the main thread
-        Thread {
-            val trails = try {
-                downloadTrails()
-            } catch (_: Exception) {
-                emptyList()
-            }
-
-            // adapter and toasts have to run back on the UI thread
-            runOnUiThread {
-                if (trails.isEmpty()) {
-                    loadStarted = false
-                    if (!isDestroyed) {
-                        Toast.makeText(this, "Couldn't load trails. Showing the saved ones.", Toast.LENGTH_SHORT).show()
-                    }
-                    return@runOnUiThread
-                }
-                AppData.trails.replaceAll(trails)
-                AppData.loadedFromApi = true
-                if (uploadToCloud) TrailCloud.save(this)
-                if (!isDestroyed && ::adapter.isInitialized) {
-                    setupLocationFilterOptions()
-                    refreshList()
-                }
-            }
-        }.start()
-    }
-
-    // a saved list from before coordinates were stored still needs a point for each known route
-    private fun fillMissingCoordinates() {
-        Thread {
-            val located = try {
-                downloadTrails()
-            } catch (_: Exception) {
-                emptyList()
-            }
-            runOnUiThread {
-                if (isDestroyed || located.isEmpty()) return@runOnUiThread
-                val byName = located.associateBy { it.name.trim().lowercase() }
-                var changed = false
-                for (trail in AppData.trails.findAll()) {
-                    if (trail.latitude != null && trail.longitude != null) continue
-                    val match = byName[trail.name.trim().lowercase()] ?: continue
-                    val latitude = match.latitude ?: continue
-                    val longitude = match.longitude ?: continue
-                    trail.latitude = latitude
-                    trail.longitude = longitude
-                    changed = true
-                }
-                if (changed) TrailCloud.save(this)
-            }
-        }.start()
-    }
-
-    private fun trailsMissingPoint(): Boolean {
-        return AppData.trails.findAll().any { it.latitude == null || it.longitude == null }
-    }
-
-    private fun downloadTrails(): List<Trail> {
-        val connection = URL(TRAIL_API_URL).openConnection() as HttpURLConnection
-        connection.connectTimeout = 15000
-        connection.readTimeout = 15000
-        try {
-            if (connection.responseCode != HttpURLConnection.HTTP_OK) error("request failed")
-            val features = JSONObject(
-                connection.inputStream.bufferedReader().use { it.readText() }
-            ).getJSONArray("features")
-            return buildList {
-                for (index in 0 until features.length()) {
-                    val feature = features.getJSONObject(index)
-                    val item = feature.optJSONObject("attributes") ?: continue
-                    val name = item.optString("Name").trim()
-                    if (name.isEmpty()) continue
-                    val difficulty = item.optString("Difficulty").trim()
-                    val distance = item.optDouble("LengthKm", 0.0)
-                    val start = routeStart(feature)
-                    add(
-                        Trail(
-                            name = name,
-                            description = shortenDescription(item.optString("Description")),
-                            location = item.optString("County").trim(),
-                            latitude = start?.first,
-                            longitude = start?.second,
-                            // the form only offers Easy, Moderate and Strenuous
-                            difficulty = if (difficulty == "Easy" || difficulty == "Strenuous") {
-                                difficulty
-                            } else {
-                                "Moderate"
-                            },
-                            distance = if (distance.isNaN()) 0.0 else distance
-                        )
-                    )
-                }
-            }
-        } finally {
-            connection.disconnect()
-        }
-    }
-
-    // ArcGIS sends [longitude, latitude]. the pin is the start of the route.
-    private fun routeStart(feature: JSONObject): Pair<Double, Double>? {
-        val paths = feature.optJSONObject("geometry")?.optJSONArray("paths") ?: return null
-        val path = paths.optJSONArray(0) ?: return null
-        val point = path.optJSONArray(0) ?: return null
-        val longitude = point.optDouble(0, Double.NaN)
-        val latitude = point.optDouble(1, Double.NaN)
-        if (longitude.isNaN() || latitude.isNaN()) return null
-        return latitude to longitude
-    }
-
-    // keeps card text short and drops empty or "null" descriptions
-    private fun shortenDescription(value: String): String {
-        val text = value.replace("\\s+".toRegex(), " ").trim()
-        if (text.isEmpty() || text.equals("null", ignoreCase = true)) {
-            return "No description for this trail."
-        }
-        if (text.length <= 160) return text
-        val end = text.lastIndexOf(' ', 160).takeIf { it >= 100 } ?: 160
-        return text.substring(0, end).trimEnd() + "..."
     }
 
     // coming back from add or edit should show the latest trails
@@ -373,20 +242,5 @@ class TrailListActivity : AppCompatActivity() {
         TrailCloud.save(this)
         setupLocationFilterOptions()
         refreshList()
-    }
-
-    companion object {
-        // shared so a second copy of this screen does not start another download
-        private var loadStarted = false
-
-        // Sport Ireland walking routes, limited to 100 records.
-        // geometry is the route line in latitude/longitude. the offset keeps that download small.
-        private const val TRAIL_API_URL =
-            "https://services-eu1.arcgis.com/CltcWyRoZmdwaB7T/ArcGIS/rest/services/" +
-                "GetIrelandActiveTrailRoutes/FeatureServer/0/query" +
-                "?where=Activity%3D%27Walking%27" +
-                "&outFields=Name,Description,County,Difficulty,LengthKm" +
-                "&returnGeometry=true&outSR=4326&maxAllowableOffset=0.0001&geometryPrecision=5" +
-                "&f=json&resultRecordCount=100"
     }
 }

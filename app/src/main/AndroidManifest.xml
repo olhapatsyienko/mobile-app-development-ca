@@ -17,6 +17,10 @@
         android:theme="@style/Theme.Ca">
 
         <activity
+            android:name=".TrailMapActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".MapPickerActivity"
             android:exported="false" />
 
