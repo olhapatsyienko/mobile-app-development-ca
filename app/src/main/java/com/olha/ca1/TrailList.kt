@@ -35,6 +35,8 @@ class TrailList {
             found.name = trail.name
             found.description = trail.description
             found.location = trail.location
+            found.latitude = trail.latitude
+            found.longitude = trail.longitude
             found.difficulty = trail.difficulty
             found.distance = trail.distance
             found.rating = trail.rating

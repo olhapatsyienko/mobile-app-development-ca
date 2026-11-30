@@ -40,6 +40,7 @@ dependencies {
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.material)
     implementation(libs.androidx.recyclerview)
+    implementation("org.osmdroid:osmdroid-android:6.1.20")
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.database)
     implementation(platform(libs.androidx.compose.bom))

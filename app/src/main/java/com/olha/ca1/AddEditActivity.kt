@@ -21,6 +21,8 @@ class AddEditActivity : AppCompatActivity() {
     private lateinit var nameInput: EditText
     private lateinit var descriptionInput: EditText
     private lateinit var locationInput: EditText
+    private lateinit var latitudeInput: EditText
+    private lateinit var longitudeInput: EditText
     private lateinit var difficultyInput: Spinner
     private lateinit var distanceInput: EditText
     private lateinit var ratingInput: RatingBar
@@ -52,6 +54,16 @@ class AddEditActivity : AppCompatActivity() {
             }
         }
 
+    // map picker. a cancelled visit leaves the coordinate fields alone
+    private val mapPicker =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == RESULT_OK) {
+                val data = result.data ?: return@registerForActivityResult
+                latitudeInput.setText(data.getDoubleExtra("latitude", 0.0).toString())
+                longitudeInput.setText(data.getDoubleExtra("longitude", 0.0).toString())
+            }
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -61,6 +73,8 @@ class AddEditActivity : AppCompatActivity() {
         nameInput = findViewById(R.id.nameInput)
         descriptionInput = findViewById(R.id.descriptionInput)
         locationInput = findViewById(R.id.locationInput)
+        latitudeInput = findViewById(R.id.latitudeInput)
+        longitudeInput = findViewById(R.id.longitudeInput)
         difficultyInput = findViewById(R.id.difficultyInput)
         distanceInput = findViewById(R.id.distanceInput)
         ratingInput = findViewById(R.id.ratingInput)
@@ -71,11 +85,32 @@ class AddEditActivity : AppCompatActivity() {
             imagePicker.launch(arrayOf("image/*"))
         }
 
+        findViewById<Button>(R.id.pickLocationButton).setOnClickListener {
+            val intent = Intent(this, MapPickerActivity::class.java)
+            val latitude = latitudeInput.text.toString().trim().toDoubleOrNull()
+            val longitude = longitudeInput.text.toString().trim().toDoubleOrNull()
+            if (latitude != null && longitude != null) {
+                intent.putExtra("latitude", latitude)
+                intent.putExtra("longitude", longitude)
+            }
+            val name = nameInput.text.toString().trim()
+            if (name.isNotEmpty()) {
+                intent.putExtra("title", name)
+            }
+            editingId?.let { intent.putExtra("id", it) }
+            mapPicker.launch(intent)
+        }
+
         // ensure text fields accept letters 
         nameInput.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
         descriptionInput.inputType =
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
         locationInput.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+        val coordinateInput = InputType.TYPE_CLASS_NUMBER or
+            InputType.TYPE_NUMBER_FLAG_DECIMAL or
+            InputType.TYPE_NUMBER_FLAG_SIGNED
+        latitudeInput.inputType = coordinateInput
+        longitudeInput.inputType = coordinateInput
         distanceInput.inputType =
             InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
 
@@ -114,6 +149,8 @@ class AddEditActivity : AppCompatActivity() {
         nameInput.setText(trail.name)
         descriptionInput.setText(trail.description)
         locationInput.setText(trail.location)
+        latitudeInput.setText(trail.latitude?.toString().orEmpty())
+        longitudeInput.setText(trail.longitude?.toString().orEmpty())
         val difficultyIndex = (difficultyInput.adapter as ArrayAdapter<String>)
             .getPosition(trail.difficulty)
         if (difficultyIndex >= 0) {
@@ -159,6 +196,11 @@ class AddEditActivity : AppCompatActivity() {
             return
         }
 
+        val latitude = readCoordinate(latitudeInput)
+        if (latitudeInput.error != null) return
+        val longitude = readCoordinate(longitudeInput)
+        if (longitudeInput.error != null) return
+
         val distance = distanceInput.text.toString().trim().toDoubleOrNull()
         if (distance == null || distance < 0) {
             distanceInput.error = "Enter a valid number (km)"
@@ -173,6 +215,8 @@ class AddEditActivity : AppCompatActivity() {
                     name = name,
                     description = description,
                     location = location,
+                    latitude = latitude,
+                    longitude = longitude,
                     difficulty = difficulty,
                     distance = distance,
                     rating = rating,
@@ -187,6 +231,8 @@ class AddEditActivity : AppCompatActivity() {
                     name = name,
                     description = description,
                     location = location,
+                    latitude = latitude,
+                    longitude = longitude,
                     difficulty = difficulty,
                     distance = distance,
                     rating = rating,
@@ -198,6 +244,18 @@ class AddEditActivity : AppCompatActivity() {
 
         TrailCloud.save(this)
         finish()
+    }
+
+    // empty stays unset. a value that is not a number is rejected
+    private fun readCoordinate(input: EditText): Double? {
+        val text = input.text.toString().trim()
+        if (text.isEmpty()) {
+            input.error = null
+            return null
+        }
+        val value = text.toDoubleOrNull()
+        input.error = if (value == null) "Enter a valid number" else null
+        return value
     }
 
     // non empty text that includes at least one letter  

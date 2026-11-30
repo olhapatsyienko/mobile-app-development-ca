@@ -1,10 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!--
-      The trail list is one JSON tree in Firebase Realtime Database.
-      The database URL is at the top of Realtime Database in the Firebase console.
-      Leave firebase_database_url empty to keep trails on this phone only.
-
       Rules for this assignment. These do not expire:
 
       {

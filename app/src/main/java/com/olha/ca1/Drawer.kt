@@ -38,12 +38,13 @@ fun AppCompatActivity.attachDrawer() {
     ViewCompat.requestApplyInsets(content)
 
     val navigationView = findViewById<NavigationView>(R.id.navView)
-    // runs when Home, List of trails or Add a trail is tapped
+    // runs when Home, List of trails, Trail map or Add a trail is tapped
     navigationView.setNavigationItemSelectedListener { item ->
         drawerLayout.closeDrawer(GravityCompat.START)
         when (item.itemId) {
             R.id.nav_home -> openDrawerPage(MainActivity::class.java)
             R.id.nav_trail_list -> openDrawerPage(TrailListActivity::class.java)
+            R.id.nav_trail_map -> openDrawerPage(TrailMapActivity::class.java)
             R.id.nav_add_trail -> openAddTrailPage()
         }
         true
