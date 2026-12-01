@@ -56,10 +56,14 @@ class LoginActivity : AppCompatActivity() {
         call(FirebaseAuth.getInstance(app), email, password)
             .addOnSuccessListener {
                 if (isDestroyed) return@addOnSuccessListener
-                busy = false
-                setFormEnabled(true)
-                findViewById<TextView>(R.id.formMessage).visibility = View.GONE
-                startActivity(Intent(this, MainActivity::class.java))
+                // this account's list, before home opens, so the previous login is not still showing
+                TrailCloud.load(this) {
+                    if (isDestroyed) return@load
+                    busy = false
+                    setFormEnabled(true)
+                    findViewById<TextView>(R.id.formMessage).visibility = View.GONE
+                    startActivity(Intent(this, MainActivity::class.java))
+                }
             }
             .addOnFailureListener { error ->
                 if (isDestroyed) return@addOnFailureListener
