@@ -6,6 +6,10 @@
         <item name="drawerArrowStyle">@style/Widget.HikingHub.DrawerArrow</item>
     </style>
 
+    <style name="Theme.Ca.Splash" parent="Theme.Ca">
+        <item name="android:windowBackground">@color/sand</item>
+    </style>
+
     <style name="Widget.HikingHub.DrawerArrow" parent="Widget.AppCompat.DrawerArrowToggle">
         <item name="color">@color/sand</item>
     </style>
