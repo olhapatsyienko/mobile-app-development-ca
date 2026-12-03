@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.widget.Button
 import android.widget.ImageView
+import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
@@ -24,6 +25,15 @@ class MainActivity : AppCompatActivity() {
             val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom)
             insets
+        }
+
+        val name = signedInName()
+        findViewById<TextView>(R.id.signedInAs).apply {
+            if (name.isEmpty()) {
+                visibility = View.GONE
+            } else {
+                text = getString(R.string.signed_in_as, name)
+            }
         }
 
         findViewById<Button>(R.id.viewTrailsButton).setOnClickListener {
