@@ -76,6 +76,16 @@
                 android:textColor="@color/forest"
                 android:textSize="15sp" />
 
+            <TextView
+                android:id="@+id/signedInAs"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:alpha="0.7"
+                android:gravity="center"
+                android:textColor="@color/forest"
+                android:textSize="14sp" />
+
             <View
                 android:layout_width="40dp"
                 android:layout_height="3dp"

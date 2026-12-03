@@ -13,6 +13,7 @@ object TrailRoutes {
 
     private val main = Handler(Looper.getMainLooper())
     private var loading = false
+    private var generation = 0
     private val waiting = ArrayList<(Load) -> Unit>()
 
     private const val TRAIL_API_URL =
@@ -23,10 +24,19 @@ object TrailRoutes {
             "&returnGeometry=true&outSR=4326&maxAllowableOffset=0.0001&geometryPrecision=5" +
             "&f=json&resultRecordCount=100"
 
+    // sign out: a download still running must not save itself onto the next account
+    fun cancelInFlight() {
+        synchronized(this) {
+            generation++
+            loading = false
+            waiting.clear()
+        }
+    }
+
     fun ensure(context: Context, onReady: (Load) -> Unit) {
         val app = context.applicationContext
         applyKnownStarts()
-        synchronized(this) {
+        val started = synchronized(this) {
             if (loading) {
                 waiting.add(onReady)
                 return
@@ -36,28 +46,39 @@ object TrailRoutes {
                 return
             }
             loading = true
+            generation
         }
 
         if (AppData.loadedFromCloud || AppData.loadedFromApi) {
-            fillMissing(app) { finish(Load.READY, onReady) }
+            fillMissing(app, started) { finish(Load.READY, onReady) }
             return
         }
 
         TrailCloud.load(app) { result ->
+            if (!current(started)) return@load
             when (result) {
                 TrailCloud.Result.FOUND -> {
                     applyKnownStarts()
-                    if (missing()) fillMissing(app) { finish(Load.READY, onReady) }
+                    if (missing()) fillMissing(app, started) { finish(Load.READY, onReady) }
                     else finish(Load.READY, onReady)
                 }
-                TrailCloud.Result.MISSING -> replaceFromNetwork(app, upload = true, onReady)
-                TrailCloud.Result.OFF -> replaceFromNetwork(app, upload = false, onReady)
+                TrailCloud.Result.MISSING -> replaceFromNetwork(app, upload = true, started, onReady)
+                TrailCloud.Result.OFF -> replaceFromNetwork(app, upload = false, started, onReady)
                 TrailCloud.Result.FAILED -> finish(Load.FAILED, onReady)
             }
         }
     }
 
-    private fun replaceFromNetwork(context: Context, upload: Boolean, onReady: (Load) -> Unit) {
+    private fun current(started: Int): Boolean {
+        return synchronized(this) { started == generation }
+    }
+
+    private fun replaceFromNetwork(
+        context: Context,
+        upload: Boolean,
+        started: Int,
+        onReady: (Load) -> Unit
+    ) {
         Thread {
             val trails = try {
                 download()
@@ -65,6 +86,7 @@ object TrailRoutes {
                 emptyList()
             }
             main.post {
+                if (!current(started)) return@post
                 if (trails.isEmpty()) {
                     finish(Load.EMPTY, onReady)
                     return@post
@@ -77,7 +99,7 @@ object TrailRoutes {
         }.start()
     }
 
-    private fun fillMissing(context: Context, onDone: () -> Unit) {
+    private fun fillMissing(context: Context, started: Int, onDone: () -> Unit) {
         Thread {
             val located = try {
                 download()
@@ -85,6 +107,7 @@ object TrailRoutes {
                 emptyList()
             }
             main.post {
+                if (!current(started)) return@post
                 if (located.isNotEmpty()) {
                     val byName = located.associateBy { it.name.trim().lowercase() }
                     var changed = false

@@ -4,8 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
-import com.google.firebase.FirebaseApp
-import com.google.firebase.FirebaseOptions
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.FirebaseDatabase
@@ -13,25 +12,33 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-// reads and writes the trail list at /trails in Firebase Realtime Database.
+// reads and writes the signed-in account's trail list at /{userId}/trails.
 // photos stay on this phone. the phone still reads AppData while the app is open.
 object TrailCloud {
-    private const val FILE = "trails.json"
     private const val NODE = "trails"
+    // whose list is in AppData. a different login clears it before the next read.
+    private var accountId: String? = null
 
     enum class Result { FOUND, MISSING, FAILED, OFF }
 
     fun load(context: Context, onDone: (Result) -> Unit) {
         val appContext = context.applicationContext
+        AppFirebase.start(appContext)
+        useAccount()
         val node = database(appContext)
         if (node == null) {
-            // cloud is off or could not start. a file from the last run still survives a restart.
-            onDone(if (restoreLocal(appContext)) Result.FOUND else if (ready(appContext)) Result.FAILED else Result.OFF)
+            // cloud is off, or nobody is signed in. this account's file still survives a restart.
+            onDone(if (restoreLocal(appContext)) Result.FOUND else if (AppFirebase.ready(appContext)) Result.FAILED else Result.OFF)
             return
         }
 
+        val uid = currentUid()
         node.get()
             .addOnSuccessListener { snap ->
+                if (currentUid() != uid) {
+                    onDone(Result.FAILED)
+                    return@addOnSuccessListener
+                }
                 if (!snap.exists()) {
                     onDone(if (restoreLocal(appContext)) Result.FOUND else Result.MISSING)
                     return@addOnSuccessListener
@@ -48,6 +55,10 @@ object TrailCloud {
                 onDone(Result.FOUND)
             }
             .addOnFailureListener {
+                if (currentUid() != uid) {
+                    onDone(Result.FAILED)
+                    return@addOnFailureListener
+                }
                 if (restoreLocal(appContext)) {
                     onDone(Result.FOUND)
                     return@addOnFailureListener
@@ -72,9 +83,34 @@ object TrailCloud {
             }
     }
 
-    private fun localFile(context: Context) = File(context.filesDir, FILE)
+    // another login must not keep this account's list, or the next screen shows it
+    private fun useAccount() {
+        val uid = currentUid() ?: return
+        if (uid == accountId) return
+        val switching = accountId != null
+        accountId = uid
+        if (!switching) return
+        AppData.trails.restore(emptyList())
+        AppData.loadedFromCloud = false
+        AppData.loadedFromApi = false
+    }
+
+    private fun currentUid(): String? {
+        return try {
+            FirebaseAuth.getInstance().currentUser?.uid
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    // one file per account. trails.json was a single copy for whoever logged in last.
+    private fun localFile(context: Context): File? {
+        val uid = currentUid() ?: return null
+        return File(context.filesDir, "trails-$uid.json")
+    }
 
     private fun writeLocal(context: Context, trails: List<Trail>) {
+        val file = localFile(context) ?: return
         val array = JSONArray()
         for (trail in trails) {
             array.put(
@@ -91,11 +127,11 @@ object TrailCloud {
                     .put("image", trail.imageUri ?: "")
             )
         }
-        localFile(context).writeText(JSONObject().put("trails", array).toString())
+        file.writeText(JSONObject().put("trails", array).toString())
     }
 
     private fun restoreLocal(context: Context): Boolean {
-        val file = localFile(context)
+        val file = localFile(context) ?: return false
         if (!file.exists()) return false
         val trails = parse(file.readBytes()) ?: return false
         AppData.trails.restore(trails)
@@ -104,7 +140,7 @@ object TrailCloud {
 
     // the cloud copy has no photos. keep a picture this phone already saved for the same trail.
     private fun keepLocalPhotos(context: Context, trails: List<Trail>) {
-        val file = localFile(context)
+        val file = localFile(context) ?: return
         if (!file.exists()) return
         val saved = parse(file.readBytes()) ?: return
         val images = saved.associate { it.id to it.imageUri }
@@ -115,30 +151,13 @@ object TrailCloud {
         }
     }
 
-    private fun ready(context: Context): Boolean {
-        return context.getString(R.string.firebase_api_key).isNotBlank() &&
-            context.getString(R.string.firebase_app_id).isNotBlank() &&
-            context.getString(R.string.firebase_project_id).isNotBlank() &&
-            context.getString(R.string.firebase_database_url).isNotBlank()
-    }
-
     @Synchronized
     private fun database(context: Context): DatabaseReference? {
-        if (!ready(context)) return null
+        if (AppFirebase.start(context) == null) return null
+        val uid = currentUid() ?: return null
         return try {
-            if (FirebaseApp.getApps(context).isEmpty()) {
-                val url = context.getString(R.string.firebase_database_url).trim().trimEnd('/')
-                FirebaseApp.initializeApp(
-                    context,
-                    FirebaseOptions.Builder()
-                        .setApiKey(context.getString(R.string.firebase_api_key))
-                        .setApplicationId(context.getString(R.string.firebase_app_id))
-                        .setProjectId(context.getString(R.string.firebase_project_id))
-                        .setDatabaseUrl(url)
-                        .build()
-                )
-            }
-            FirebaseDatabase.getInstance().reference.child(NODE)
+            // /trails was one list for every account. this one lives under the signed-in id.
+            FirebaseDatabase.getInstance().reference.child(uid).child(NODE)
         } catch (_: Exception) {
             null
         }

@@ -2,6 +2,7 @@ package com.olha.ca1
 
 import android.content.Intent
 import android.view.View
+import android.widget.TextView
 import androidx.appcompat.app.ActionBarDrawerToggle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
@@ -10,6 +11,8 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.drawerlayout.widget.DrawerLayout
 import com.google.android.material.navigation.NavigationView
+import com.google.firebase.auth.FirebaseAuth
+import java.util.Locale
 
 fun AppCompatActivity.attachDrawer() {
     val drawerLayout = findViewById<DrawerLayout>(R.id.drawerLayout)
@@ -38,7 +41,8 @@ fun AppCompatActivity.attachDrawer() {
     ViewCompat.requestApplyInsets(content)
 
     val navigationView = findViewById<NavigationView>(R.id.navView)
-    // runs when Home, List of trails, Trail map or Add a trail is tapped
+    showSignedInAccount(navigationView)
+    // runs when Home, List of trails, Trail map, Add a trail or Sign out is tapped
     navigationView.setNavigationItemSelectedListener { item ->
         drawerLayout.closeDrawer(GravityCompat.START)
         when (item.itemId) {
@@ -46,9 +50,58 @@ fun AppCompatActivity.attachDrawer() {
             R.id.nav_trail_list -> openDrawerPage(TrailListActivity::class.java)
             R.id.nav_trail_map -> openDrawerPage(TrailMapActivity::class.java)
             R.id.nav_add_trail -> openAddTrailPage()
+            R.id.nav_sign_out -> signOut()
         }
         true
     }
+}
+
+// the account has an email, not a separate name, so the part before @ stands in for one
+fun signedInName(): String {
+    val user = try {
+        FirebaseAuth.getInstance().currentUser
+    } catch (_: Exception) {
+        null
+    }
+    val display = user?.displayName?.trim().orEmpty()
+    if (display.isNotEmpty()) return display
+    val local = user?.email?.substringBefore("@")?.trim().orEmpty()
+    if (local.isEmpty()) return ""
+    return local.split('.', '_', '-')
+        .filter { it.isNotBlank() }
+        .joinToString(" ") { part ->
+            part.replaceFirstChar { char ->
+                if (char.isLowerCase()) char.titlecase(Locale.getDefault()) else char.toString()
+            }
+        }
+}
+
+private fun showSignedInAccount(navigationView: NavigationView) {
+    val header = navigationView.getHeaderView(0)
+    val email = try {
+        FirebaseAuth.getInstance().currentUser?.email.orEmpty()
+    } catch (_: Exception) {
+        ""
+    }
+    header.findViewById<TextView>(R.id.navAccountName).text = signedInName()
+    header.findViewById<TextView>(R.id.navAccountEmail).apply {
+        text = email
+        visibility = if (email.isBlank()) View.GONE else View.VISIBLE
+    }
+}
+
+// drops this account and the screens above login, so Back cannot reopen the list
+private fun AppCompatActivity.signOut() {
+    FirebaseAuth.getInstance().signOut()
+    TrailRoutes.cancelInFlight()
+    AppData.trails.restore(emptyList())
+    AppData.loadedFromCloud = false
+    AppData.loadedFromApi = false
+    startActivity(
+        Intent(this, LoginActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        }
+    )
 }
 
 // opens Home or the trail list without stacking a second copy of a screen that is already open
