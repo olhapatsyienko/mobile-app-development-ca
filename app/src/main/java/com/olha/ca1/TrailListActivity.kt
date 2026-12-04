@@ -1,8 +1,16 @@
 package com.olha.ca1
 
+import android.app.Dialog
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
+import android.text.SpannableString
+import android.text.style.ForegroundColorSpan
+import android.view.Menu
+import android.view.MenuItem
 import android.view.View
+import android.view.WindowManager
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
@@ -11,6 +19,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 
@@ -242,5 +251,49 @@ class TrailListActivity : AppCompatActivity() {
         TrailCloud.save(this)
         setupLocationFilterOptions()
         refreshList()
+    }
+
+    override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        menuInflater.inflate(R.menu.menu_trail_list, menu)
+        val orange = ContextCompat.getColor(this, R.color.trail_orange)
+        menu.findItem(R.id.action_delete_all)?.apply {
+            val label = getString(R.string.delete_all)
+            title = SpannableString(label).apply {
+                setSpan(ForegroundColorSpan(orange), 0, length, 0)
+            }
+        }
+        return true
+    }
+
+    override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        return when (item.itemId) {
+            R.id.action_delete_all -> {
+                confirmDeleteAll()
+                true
+            }
+            else -> super.onOptionsItemSelected(item)
+        }
+    }
+
+    // cancel dismisses the dialog and leaves the list as it is
+    private fun confirmDeleteAll() {
+        val dialog = Dialog(this)
+        dialog.setContentView(R.layout.dialog_delete_all)
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        dialog.window?.setLayout(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.WRAP_CONTENT
+        )
+        dialog.findViewById<Button>(R.id.deleteAllConfirm).setOnClickListener {
+            AppData.trails.deleteAll()
+            TrailCloud.save(this)
+            setupLocationFilterOptions()
+            refreshList()
+            dialog.dismiss()
+        }
+        dialog.findViewById<Button>(R.id.deleteAllCancel).setOnClickListener {
+            dialog.dismiss()
+        }
+        dialog.show()
     }
 }
