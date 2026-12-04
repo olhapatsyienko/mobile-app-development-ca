@@ -57,6 +57,12 @@ class TrailList {
         }
     }
 
+    // clears every trail. the next one added starts again at id 1
+    fun deleteAll() {
+        trails.clear()
+        lastId.set(0L)
+    }
+
     fun findOne(id: Long): Trail? {
         return trails.find { t -> t.id == id }
     }

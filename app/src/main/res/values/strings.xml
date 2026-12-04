@@ -13,6 +13,11 @@
     <string name="filters_active">Filters · %1$d active</string>
     <string name="filters_expand">Show filters</string>
     <string name="filters_collapse">Hide filters</string>
+    <string name="delete_all">Delete all</string>
+    <string name="delete_all_title">Delete all trails?</string>
+    <string name="delete_all_message">This removes every trail from the list.</string>
+    <string name="delete">Delete</string>
+    <string name="cancel">Cancel</string>
     <string-array name="difficulty_levels">
         <item>Easy</item>
         <item>Moderate</item>
