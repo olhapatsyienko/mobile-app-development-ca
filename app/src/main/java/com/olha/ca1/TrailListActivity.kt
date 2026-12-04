@@ -64,6 +64,7 @@ class TrailListActivity : AppCompatActivity() {
 
         adapter = TrailAdapter(
             trails = emptyList(),
+            onOpen = { trail -> openTrail(trail) },
             onEdit = { trail -> editTrail(trail) },
             onDelete = { trail -> deleteTrail(trail) }
         )
@@ -237,6 +238,12 @@ class TrailListActivity : AppCompatActivity() {
         if (::filtersToggle.isInitialized) {
             updateFiltersToggleLabel()
         }
+    }
+
+    private fun openTrail(trail: Trail) {
+        val intent = Intent(this, TrailActivity::class.java)
+        intent.putExtra("id", trail.id)
+        startActivity(intent)
     }
 
     // the same screen handles add and edit; an id extra means edit

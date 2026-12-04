@@ -90,9 +90,10 @@ class TrailMapActivity : AppCompatActivity() {
         map.invalidate()
     }
 
+    // the name bubble opens the trail. editing stays on the form, reached from there
     private fun openTrail(id: Long) {
         startActivity(
-            Intent(this, AddEditActivity::class.java).putExtra("id", id)
+            Intent(this, TrailActivity::class.java).putExtra("id", id)
         )
     }
 }

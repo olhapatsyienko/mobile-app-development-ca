@@ -30,6 +30,10 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".TrailActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".TrailListActivity"
             android:exported="false" />
 
