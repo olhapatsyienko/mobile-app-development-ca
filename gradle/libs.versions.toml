@@ -3,6 +3,7 @@ agp = "9.4.1"
 appcompat = "1.7.1"
 material = "1.12.0"
 recyclerview = "1.4.0"
+navigation = "2.8.9"
 coreKtx = "1.19.1"
 junit = "4.13.2"
 junitVersion = "1.1.5"
@@ -17,6 +18,8 @@ firebaseBom = "35.2.0"
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
 androidx-material = { group = "com.google.android.material", name = "material", version.ref = "material" }
 androidx-recyclerview = { group = "androidx.recyclerview", name = "recyclerview", version.ref = "recyclerview" }
+androidx-navigation-fragment = { group = "androidx.navigation", name = "navigation-fragment-ktx", version.ref = "navigation" }
+androidx-navigation-ui = { group = "androidx.navigation", name = "navigation-ui-ktx", version.ref = "navigation" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }

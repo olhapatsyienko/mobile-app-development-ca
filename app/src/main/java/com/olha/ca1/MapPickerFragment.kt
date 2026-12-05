@@ -1,17 +1,19 @@
 package com.olha.ca1
 
 import android.Manifest
-import android.app.Activity
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
-import android.widget.Button
+import android.view.ViewGroup
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.os.bundleOf
+import androidx.fragment.app.Fragment
+import androidx.fragment.app.setFragmentResult
+import androidx.navigation.fragment.findNavController
 import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
@@ -23,8 +25,8 @@ import org.osmdroid.views.overlay.infowindow.MarkerInfoWindow
 import org.osmdroid.views.overlay.mylocation.GpsMyLocationProvider
 import org.osmdroid.views.overlay.mylocation.MyLocationNewOverlay
 
-class MapPickerActivity : AppCompatActivity() {
-    private lateinit var map: MapView
+class MapPickerFragment : Fragment() {
+    private var map: MapView? = null
     private var selectedPoint: GeoPoint? = null
     private var marker: Marker? = null
     private var chosenTitle: String = "Selected location"
@@ -37,26 +39,35 @@ class MapPickerActivity : AppCompatActivity() {
             if (allowed) showMyLocation()
         }
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?
+    ): View {
+        return inflater.inflate(R.layout.activity_map_picker, container, false)
+    }
 
-        Configuration.getInstance().userAgentValue = packageName
-        setContentView(R.layout.activity_map_picker)
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        Configuration.getInstance().userAgentValue = requireContext().packageName
 
-        map = findViewById(R.id.map)
-        map.setTileSource(TileSourceFactory.MAPNIK)
-        map.setMultiTouchControls(true)
+        val mapView = view.findViewById<MapView>(R.id.map)
+        map = mapView
+        mapView.setTileSource(TileSourceFactory.MAPNIK)
+        mapView.setMultiTouchControls(true)
 
-        // missing extras mean a new trail: centre on Waterford and wait for a tap
-        val hasPoint = intent.hasExtra("latitude") && intent.hasExtra("longitude")
-        val lat = intent.getDoubleExtra("latitude", 52.245954)
-        val lon = intent.getDoubleExtra("longitude", -7.139539)
+        val latitudeArg = arguments?.getString("latitude")
+        val longitudeArg = arguments?.getString("longitude")
+        val hasPoint = latitudeArg != null && longitudeArg != null
+        // missing coordinates mean a new trail: centre on Waterford and wait for a tap
+        val lat = latitudeArg?.toDoubleOrNull() ?: 52.245954
+        val lon = longitudeArg?.toDoubleOrNull() ?: -7.139539
         val start = GeoPoint(lat, lon)
 
-        map.controller.setZoom(18.0)
-        map.controller.setCenter(start)
+        mapView.controller.setZoom(18.0)
+        mapView.controller.setCenter(start)
 
-        chosenTitle = intent.getStringExtra("title")?.takeIf { it.isNotBlank() }
+        chosenTitle = arguments?.getString("title")?.takeIf { it.isNotBlank() }
             ?: "Selected location"
 
         val receiver = object : MapEventsReceiver {
@@ -71,60 +82,70 @@ class MapPickerActivity : AppCompatActivity() {
             }
         }
         // under the trail pins, so a pin receives the tap and an empty spot still moves the chosen pin
-        map.overlays.add(MapEventsOverlay(receiver))
+        mapView.overlays.add(MapEventsOverlay(receiver))
 
-        if (hasPoint) {
-            setSelectedPoint(start)
-        }
+        if (hasPoint) setSelectedPoint(start)
         showExistingMarkers()
         requestLocationIfNeeded()
 
-        findViewById<Button>(R.id.confirmLocationButton).setOnClickListener {
+        view.findViewById<View>(R.id.confirmLocationButton).setOnClickListener {
             val point = selectedPoint ?: return@setOnClickListener
-            val result = intent
-                .putExtra("latitude", point.latitude)
-                .putExtra("longitude", point.longitude)
-
-            setResult(Activity.RESULT_OK, result)
-            finish()
+            setFragmentResult(
+                LOCATION_RESULT,
+                bundleOf(
+                    "latitude" to point.latitude,
+                    "longitude" to point.longitude
+                )
+            )
+            findNavController().popBackStack()
         }
     }
 
     private fun setSelectedPoint(point: GeoPoint) {
+        val mapView = map ?: return
         selectedPoint = point
 
         if (marker == null) {
-            val chosen = Marker(map).apply {
+            val chosen = Marker(mapView).apply {
                 setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-                ContextCompat.getDrawable(this@MapPickerActivity, R.drawable.ic_chosen_pin)?.let {
+                ContextCompat.getDrawable(requireContext(), R.drawable.ic_chosen_pin)?.let {
                     setIcon(it)
                 }
             }
             marker = chosen
             // keep the tap overlay above the pin so a later tap still moves it
-            val eventsIndex = map.overlays.indexOfFirst { it is MapEventsOverlay }
+            val eventsIndex = mapView.overlays.indexOfFirst { it is MapEventsOverlay }
             if (eventsIndex >= 0) {
-                map.overlays.add(eventsIndex, chosen)
+                mapView.overlays.add(eventsIndex, chosen)
             } else {
-                map.overlays.add(chosen)
+                mapView.overlays.add(chosen)
             }
         }
 
         marker?.position = point
         marker?.title = chosenTitle
-        map.invalidate()
+        mapView.invalidate()
     }
 
     override fun onResume() {
         super.onResume()
-        map.onResume()
+        map?.onResume()
         myLocation?.enableMyLocation()
     }
 
     override fun onPause() {
         myLocation?.disableMyLocation()
-        map.onPause()
+        map?.onPause()
         super.onPause()
+    }
+
+    override fun onDestroyView() {
+        myLocation?.disableMyLocation()
+        myLocation = null
+        marker = null
+        map?.onDetach()
+        map = null
+        super.onDestroyView()
     }
 
     private fun requestLocationIfNeeded() {
@@ -141,12 +162,13 @@ class MapPickerActivity : AppCompatActivity() {
     }
 
     private fun locationGranted(): Boolean {
+        val context = context ?: return false
         val fine = ContextCompat.checkSelfPermission(
-            this,
+            context,
             Manifest.permission.ACCESS_FINE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
         val coarse = ContextCompat.checkSelfPermission(
-            this,
+            context,
             Manifest.permission.ACCESS_COARSE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
         return fine || coarse
@@ -154,10 +176,11 @@ class MapPickerActivity : AppCompatActivity() {
 
     // the person marker is drawn above the pins. a denied permission leaves the map unchanged
     private fun showMyLocation() {
-        val overlay = myLocation ?: MyLocationNewOverlay(GpsMyLocationProvider(this), map).also {
+        val mapView = map ?: return
+        val overlay = myLocation ?: MyLocationNewOverlay(GpsMyLocationProvider(requireContext()), mapView).also {
             it.isOptionsMenuEnabled = false
             myLocation = it
-            map.overlays.add(it)
+            mapView.overlays.add(it)
         }
         overlay.enableMyLocation()
 
@@ -165,23 +188,24 @@ class MapPickerActivity : AppCompatActivity() {
         if (selectedPoint != null) return
         overlay.runOnFirstFix {
             val point = overlay.myLocation ?: return@runOnFirstFix
-            runOnUiThread {
-                if (isDestroyed || selectedPoint != null) return@runOnUiThread
-                map.controller.setCenter(point)
+            mapView.post {
+                if (!isAdded || selectedPoint != null) return@post
+                mapView.controller.setCenter(point)
             }
         }
     }
 
     private fun showExistingMarkers() {
-        val editingId = intent.getLongExtra("id", -1L)
-        val bubble = TrailNameBubble(map) { id -> openTrail(id) }
+        val mapView = map ?: return
+        val editingId = arguments?.getLong("id", -1L) ?: -1L
+        val bubble = TrailNameBubble(mapView) { id -> openTrail(id) }
 
         AppData.trails.findAll().forEach { trail ->
             val latitude = trail.latitude ?: return@forEach
             val longitude = trail.longitude ?: return@forEach
             if (trail.id == editingId) return@forEach
 
-            val trailMarker = Marker(map).apply {
+            val trailMarker = Marker(mapView).apply {
                 position = GeoPoint(latitude, longitude)
                 title = trail.name
                 relatedObject = trail.id
@@ -193,17 +217,15 @@ class MapPickerActivity : AppCompatActivity() {
                     true
                 }
             }
-            map.overlays.add(trailMarker)
+            mapView.overlays.add(trailMarker)
         }
 
-        map.invalidate()
+        mapView.invalidate()
     }
 
-    // leaves this map on the back stack
+    // leaves this map on the back stack. the id is the trail the pin named.
     private fun openTrail(id: Long) {
-        startActivity(
-            Intent(this, AddEditActivity::class.java).putExtra("id", id)
-        )
+        findNavController().navigate(R.id.addEditFragment, bundleOf("id" to id))
     }
 }
 

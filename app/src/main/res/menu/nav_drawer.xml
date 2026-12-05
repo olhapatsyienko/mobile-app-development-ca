@@ -1,24 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
-    <group android:checkableBehavior="none">
+    <!-- ids match the nav graph so NavigationUI can open each destination once -->
+    <group android:checkableBehavior="single">
         <item
-            android:id="@+id/nav_home"
+            android:id="@+id/homeFragment"
             android:icon="@android:drawable/ic_menu_myplaces"
             android:title="@string/nav_home" />
         <item
-            android:id="@+id/nav_trail_list"
+            android:id="@+id/trailListFragment"
             android:icon="@android:drawable/ic_menu_agenda"
             android:title="@string/nav_trail_list" />
         <item
-            android:id="@+id/nav_trail_map"
+            android:id="@+id/trailMapFragment"
             android:icon="@android:drawable/ic_menu_mapmode"
             android:title="@string/nav_trail_map" />
         <item
-            android:id="@+id/nav_add_trail"
+            android:id="@+id/addEditFragment"
             android:icon="@android:drawable/ic_input_add"
             android:title="@string/nav_add_trail" />
+    </group>
+    <group android:checkableBehavior="none">
         <item
             android:id="@+id/nav_sign_out"
+            android:checkable="false"
             android:icon="@android:drawable/ic_lock_power_off"
             android:title="@string/nav_sign_out" />
     </group>

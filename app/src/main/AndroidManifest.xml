@@ -17,27 +17,6 @@
         android:theme="@style/Theme.Ca">
 
         <activity
-            android:name=".TrailMapActivity"
-            android:exported="false" />
-
-        <activity
-            android:name=".MapPickerActivity"
-            android:exported="false" />
-
-        <activity
-            android:name=".AddEditActivity"
-            android:exported="false"
-            android:windowSoftInputMode="adjustResize" />
-
-        <activity
-            android:name=".TrailActivity"
-            android:exported="false" />
-
-        <activity
-            android:name=".TrailListActivity"
-            android:exported="false" />
-
-        <activity
             android:name=".SplashActivity"
             android:exported="true"
             android:theme="@style/Theme.Ca.Splash">
@@ -55,7 +34,8 @@
 
         <activity
             android:name=".MainActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 
 </manifest>

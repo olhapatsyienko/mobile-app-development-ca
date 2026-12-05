@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<navigation xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/nav_graph"
+    app:startDestination="@id/homeFragment">
+
+    <!-- home is the start so the drawer can pop back to one screen -->
+    <fragment
+        android:id="@+id/homeFragment"
+        android:name="com.olha.ca1.HomeFragment"
+        android:label="@string/nav_home" />
+
+    <fragment
+        android:id="@+id/trailListFragment"
+        android:name="com.olha.ca1.TrailListFragment"
+        android:label="@string/nav_trail_list" />
+
+    <fragment
+        android:id="@+id/trailFragment"
+        android:name="com.olha.ca1.TrailFragment"
+        android:label="@string/nav_trail">
+        <argument
+            android:name="id"
+            app:argType="long" />
+    </fragment>
+
+    <fragment
+        android:id="@+id/addEditFragment"
+        android:name="com.olha.ca1.AddEditFragment"
+        android:label="@string/nav_add_trail">
+        <!-- -1 is a new trail. any other id is the trail being edited -->
+        <argument
+            android:name="id"
+            android:defaultValue="-1L"
+            app:argType="long" />
+    </fragment>
+
+    <fragment
+        android:id="@+id/trailMapFragment"
+        android:name="com.olha.ca1.TrailMapFragment"
+        android:label="@string/nav_trail_map" />
+
+    <fragment
+        android:id="@+id/mapPickerFragment"
+        android:name="com.olha.ca1.MapPickerFragment"
+        android:label="@string/nav_map_picker">
+        <argument
+            android:name="id"
+            android:defaultValue="-1L"
+            app:argType="long" />
+        <argument
+            android:name="title"
+            android:defaultValue="@null"
+            app:argType="string"
+            app:nullable="true" />
+        <!-- strings, because a nav argument has no double type. null means no point yet -->
+        <argument
+            android:name="latitude"
+            android:defaultValue="@null"
+            app:argType="string"
+            app:nullable="true" />
+        <argument
+            android:name="longitude"
+            android:defaultValue="@null"
+            app:argType="string"
+            app:nullable="true" />
+    </fragment>
+
+</navigation>

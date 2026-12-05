@@ -4,6 +4,8 @@
     <string name="nav_trail_list">List of trails</string>
     <string name="nav_trail_map">Trail map</string>
     <string name="nav_home">Home</string>
+    <string name="nav_trail">Trail</string>
+    <string name="nav_map_picker">Choose on map</string>
     <string name="nav_sign_out">Sign out</string>
     <string name="signed_in_as">Signed in as %1$s</string>
     <string name="drawer_open">Open drawer</string>
