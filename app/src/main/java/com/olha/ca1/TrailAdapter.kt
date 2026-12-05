@@ -13,13 +13,14 @@ import androidx.appcompat.view.ContextThemeWrapper
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.DrawableCompat
+import androidx.core.view.ViewCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
 
 // one row per trail. a tap opens it; edit and delete stay on the overflow menu
 class TrailAdapter(
     private var trails: List<Trail>,
-    private val onOpen: (Trail) -> Unit,
+    private val onOpen: (Trail, ImageView) -> Unit,
     private val onEdit: (Trail) -> Unit,
     private val onDelete: (Trail) -> Unit
 ) : RecyclerView.Adapter<TrailAdapter.TrailViewHolder>() {
@@ -56,13 +57,17 @@ class TrailAdapter(
             holder.trailImage.setImageResource(android.R.drawable.ic_menu_gallery)
         }
 
+        // the same name is set on the detail photo, so this image can move into that screen
+        // a shared name on every row would send Back to the wrong trail
+        ViewCompat.setTransitionName(holder.trailImage, trailPhotoTransitionName(trail.id))
+
         holder.nameText.text = "${trail.id}: ${trail.name}"
         holder.descriptionText.text = trail.description
         holder.locationText.text = trail.location
         holder.detailsText.text =
             "Difficulty: ${trail.difficulty}  |  ${trail.distance} km  |  Rating: ${trail.rating}"
 
-        holder.itemView.setOnClickListener { onOpen(trail) }
+        holder.itemView.setOnClickListener { onOpen(trail, holder.trailImage) }
 
         // the overflow button opens Edit and Delete for this trail
         holder.moreButton.setOnClickListener { view ->

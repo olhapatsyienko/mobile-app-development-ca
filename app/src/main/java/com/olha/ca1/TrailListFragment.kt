@@ -1,30 +1,39 @@
 package com.olha.ca1
 
 import android.app.Dialog
-import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.text.SpannableString
 import android.text.style.ForegroundColorSpan
+import android.transition.TransitionInflater
+import android.view.LayoutInflater
 import android.view.Menu
+import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
-import android.widget.Button
+import android.widget.ImageView
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.enableEdgeToEdge
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.os.bundleOf
+import androidx.core.view.MenuProvider
+import androidx.core.view.doOnPreDraw
+import androidx.fragment.app.Fragment
+import androidx.fragment.app.setFragmentResultListener
+import androidx.lifecycle.Lifecycle
+import androidx.navigation.fragment.FragmentNavigatorExtras
+import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 
 // shows every trail, with filters for difficulty and location and a sort order
-class TrailListActivity : AppCompatActivity() {
+class TrailListFragment : Fragment() {
 
     private lateinit var recyclerView: RecyclerView
     private lateinit var adapter: TrailAdapter
@@ -51,53 +60,95 @@ class TrailListActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        setContentView(R.layout.activity_trail_list)
-        attachDrawer()
+        sharedElementEnterTransition = TransitionInflater.from(requireContext())
+            .inflateTransition(android.R.transition.move)
+        // a save on add or edit comes back as this result, then the list is rebuilt
+        setFragmentResultListener(TRAIL_RESULT) { _, _ ->
+            if (view != null && ::adapter.isInitialized) {
+                setupLocationFilterOptions()
+                refreshList()
+            }
+        }
+    }
 
-        recyclerView = findViewById(R.id.trailsRecyclerView)
-        difficultyFilter = findViewById(R.id.difficultyFilter)
-        locationFilter = findViewById(R.id.locationFilter)
-        sortSpinner = findViewById(R.id.sortSpinner)
-        filtersToggle = findViewById(R.id.filtersToggle)
-        filtersPanel = findViewById(R.id.filtersPanel)
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?
+    ): View {
+        return inflater.inflate(R.layout.activity_trail_list, container, false)
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        postponeEnterTransition()
+
+        recyclerView = view.findViewById(R.id.trailsRecyclerView)
+        difficultyFilter = view.findViewById(R.id.difficultyFilter)
+        locationFilter = view.findViewById(R.id.locationFilter)
+        sortSpinner = view.findViewById(R.id.sortSpinner)
+        filtersToggle = view.findViewById(R.id.filtersToggle)
+        filtersPanel = view.findViewById(R.id.filtersPanel)
 
         adapter = TrailAdapter(
             trails = emptyList(),
-            onOpen = { trail -> openTrail(trail) },
+            onOpen = { trail, photo -> openTrail(trail, photo) },
             onEdit = { trail -> editTrail(trail) },
             onDelete = { trail -> deleteTrail(trail) }
         )
 
-        recyclerView.layoutManager = LinearLayoutManager(this)
+        recyclerView.layoutManager = LinearLayoutManager(requireContext())
         recyclerView.adapter = adapter
+        recyclerView.doOnPreDraw { startPostponedEnterTransition() }
 
         setupSpinners()
         setupFiltersToggle()
 
-        findViewById<Button>(R.id.addTrailButton).setOnClickListener {
-            startActivity(Intent(this, AddEditActivity::class.java))
+        view.findViewById<View>(R.id.addTrailButton).setOnClickListener {
+            findNavController().navigate(R.id.addEditFragment)
+        }
+        view.findViewById<View>(R.id.returnButton).setOnClickListener {
+            findNavController().popBackStack()
         }
 
-        findViewById<Button>(R.id.returnButton).setOnClickListener {
-            finish()
-        }
+        requireActivity().addMenuProvider(object : MenuProvider {
+            override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
+                menuInflater.inflate(R.menu.menu_trail_list, menu)
+                val orange = ContextCompat.getColor(requireContext(), R.color.trail_orange)
+                menu.findItem(R.id.action_delete_all)?.apply {
+                    val label = getString(R.string.delete_all)
+                    title = SpannableString(label).apply {
+                        setSpan(ForegroundColorSpan(orange), 0, length, 0)
+                    }
+                }
+            }
+
+            override fun onMenuItemSelected(item: MenuItem): Boolean {
+                return when (item.itemId) {
+                    R.id.action_delete_all -> {
+                        confirmDeleteAll()
+                        true
+                    }
+                    else -> false
+                }
+            }
+        }, viewLifecycleOwner, Lifecycle.State.RESUMED)
 
         loadTrails()
     }
 
     // cloud file first. the Sport Ireland list is only the first upload, when that file is missing.
     private fun loadTrails() {
-        TrailRoutes.ensure(this) { result ->
-            if (isDestroyed) return@ensure
+        TrailRoutes.ensure(requireContext()) { result ->
+            if (!isAdded) return@ensure
             when (result) {
                 TrailRoutes.Load.FAILED -> Toast.makeText(
-                    this,
+                    requireContext(),
                     "Couldn't reach the database. Showing the trails on this phone.",
                     Toast.LENGTH_SHORT
                 ).show()
                 TrailRoutes.Load.EMPTY -> Toast.makeText(
-                    this,
+                    requireContext(),
                     "Couldn't load trails. Showing the saved ones.",
                     Toast.LENGTH_SHORT
                 ).show()
@@ -121,7 +172,7 @@ class TrailListActivity : AppCompatActivity() {
 
     // filters stay hidden until the user taps the toggle
     private fun setupFiltersToggle() {
-        filtersPanel.visibility = View.GONE
+        filtersPanel.visibility = if (filtersExpanded) View.VISIBLE else View.GONE
         filtersToggle.setOnClickListener {
             filtersExpanded = !filtersExpanded
             filtersPanel.visibility = if (filtersExpanded) View.VISIBLE else View.GONE
@@ -204,7 +255,7 @@ class TrailListActivity : AppCompatActivity() {
     }
 
     private fun createFilterAdapter(items: List<String>): ArrayAdapter<String> {
-        return ArrayAdapter(this, R.layout.spinner_item, items).also {
+        return ArrayAdapter(requireContext(), R.layout.spinner_item, items).also {
             it.setDropDownViewResource(R.layout.spinner_item)
         }
     }
@@ -240,65 +291,48 @@ class TrailListActivity : AppCompatActivity() {
         }
     }
 
-    private fun openTrail(trail: Trail) {
-        val intent = Intent(this, TrailActivity::class.java)
-        intent.putExtra("id", trail.id)
-        startActivity(intent)
+    private fun openTrail(trail: Trail, photo: ImageView) {
+        val extras = FragmentNavigatorExtras(photo to photo.transitionName)
+        findNavController().navigate(
+            R.id.trailFragment,
+            bundleOf("id" to trail.id),
+            null,
+            extras
+        )
     }
 
-    // the same screen handles add and edit; an id extra means edit
+    // the same screen handles add and edit; an id argument means edit
     private fun editTrail(trail: Trail) {
-        val intent = Intent(this, AddEditActivity::class.java)
-        intent.putExtra("id", trail.id)
-        startActivity(intent)
+        findNavController().navigate(
+            R.id.addEditFragment,
+            bundleOf("id" to trail.id)
+        )
     }
 
     private fun deleteTrail(trail: Trail) {
         AppData.trails.delete(trail.id)
-        TrailCloud.save(this)
+        TrailCloud.save(requireContext())
         setupLocationFilterOptions()
         refreshList()
     }
 
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.menu_trail_list, menu)
-        val orange = ContextCompat.getColor(this, R.color.trail_orange)
-        menu.findItem(R.id.action_delete_all)?.apply {
-            val label = getString(R.string.delete_all)
-            title = SpannableString(label).apply {
-                setSpan(ForegroundColorSpan(orange), 0, length, 0)
-            }
-        }
-        return true
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        return when (item.itemId) {
-            R.id.action_delete_all -> {
-                confirmDeleteAll()
-                true
-            }
-            else -> super.onOptionsItemSelected(item)
-        }
-    }
-
     // cancel dismisses the dialog and leaves the list as it is
     private fun confirmDeleteAll() {
-        val dialog = Dialog(this)
+        val dialog = Dialog(requireContext())
         dialog.setContentView(R.layout.dialog_delete_all)
         dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         dialog.window?.setLayout(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.WRAP_CONTENT
         )
-        dialog.findViewById<Button>(R.id.deleteAllConfirm).setOnClickListener {
+        dialog.findViewById<View>(R.id.deleteAllConfirm).setOnClickListener {
             AppData.trails.deleteAll()
-            TrailCloud.save(this)
+            TrailCloud.save(requireContext())
             setupLocationFilterOptions()
             refreshList()
             dialog.dismiss()
         }
-        dialog.findViewById<Button>(R.id.deleteAllCancel).setOnClickListener {
+        dialog.findViewById<View>(R.id.deleteAllCancel).setOnClickListener {
             dialog.dismiss()
         }
         dialog.show()

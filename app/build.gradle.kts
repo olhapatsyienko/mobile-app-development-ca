@@ -40,6 +40,8 @@ dependencies {
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.material)
     implementation(libs.androidx.recyclerview)
+    implementation(libs.androidx.navigation.fragment)
+    implementation(libs.androidx.navigation.ui)
     implementation("org.osmdroid:osmdroid-android:6.1.20")
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.database)

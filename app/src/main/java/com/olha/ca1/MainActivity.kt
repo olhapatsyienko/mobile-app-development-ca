@@ -1,114 +1,125 @@
 package com.olha.ca1
 
-import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.view.View
-import android.view.ViewGroup
-import android.view.animation.DecelerateInterpolator
-import android.widget.Button
-import android.widget.ImageView
-import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.Toolbar
+import androidx.core.os.bundleOf
+import androidx.core.view.GravityCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.drawerlayout.widget.DrawerLayout
+import androidx.navigation.NavController
+import androidx.navigation.NavOptions
+import androidx.navigation.fragment.NavHostFragment
+import androidx.navigation.navOptions
+import androidx.navigation.ui.AppBarConfiguration
+import androidx.navigation.ui.NavigationUI
+import androidx.navigation.ui.setupActionBarWithNavController
+import com.google.android.material.navigation.NavigationView
 
+// one host. the drawer and the graph live here. each screen is a destination in that graph.
 class MainActivity : AppCompatActivity() {
+
+    private lateinit var drawerLayout: DrawerLayout
+    private lateinit var navController: NavController
+    private lateinit var appBarConfiguration: AppBarConfiguration
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContentView(R.layout.activity_main)
-        attachDrawer()
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main)) { v, insets ->
+
+        drawerLayout = findViewById(R.id.drawerLayout)
+        val toolbar = findViewById<Toolbar>(R.id.toolbar)
+        setSupportActionBar(toolbar)
+        supportActionBar?.setDisplayShowTitleEnabled(false)
+
+        val navHost = supportFragmentManager.findFragmentById(R.id.navHost) as NavHostFragment
+        navController = navHost.navController
+
+        // home, the list, the map and add are drawer screens. trail view and the picker are not.
+        appBarConfiguration = AppBarConfiguration(
+            setOf(
+                R.id.homeFragment,
+                R.id.trailListFragment,
+                R.id.trailMapFragment,
+                R.id.addEditFragment
+            ),
+            drawerLayout
+        )
+        setupActionBarWithNavController(navController, appBarConfiguration)
+
+        val navigationView = findViewById<NavigationView>(R.id.navView)
+        showSignedInAccount(navigationView)
+        // keeps the checked item in step with the destination. the click listener below replaces the default one.
+        NavigationUI.setupWithNavController(navigationView, navController)
+        navigationView.setNavigationItemSelectedListener { item ->
+            val handled = when (item.itemId) {
+                R.id.nav_sign_out -> {
+                    signOutToLogin()
+                    true
+                }
+                // add and edit share a destination, so a blank form must not reuse an open edit
+                R.id.addEditFragment -> openAddForm()
+                else -> NavigationUI.onNavDestinationSelected(item, navController)
+            }
+            if (handled) drawerLayout.closeDrawer(GravityCompat.START)
+            handled
+        }
+
+        navController.addOnDestinationChangedListener { _, _, _ ->
+            supportActionBar?.setDisplayShowTitleEnabled(false)
+        }
+
+        val content = findViewById<View>(R.id.hostContent)
+        ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
             val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom)
+            view.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom)
             insets
         }
+        ViewCompat.requestApplyInsets(content)
 
-        val name = signedInName()
-        findViewById<TextView>(R.id.signedInAs).apply {
-            if (name.isEmpty()) {
-                visibility = View.GONE
-            } else {
-                text = getString(R.string.signed_in_as, name)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (drawerLayout.isDrawerOpen(GravityCompat.START)) {
+                    drawerLayout.closeDrawer(GravityCompat.START)
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                    isEnabled = true
+                }
             }
-        }
-
-        findViewById<Button>(R.id.viewTrailsButton).setOnClickListener {
-            startActivity(Intent(this, TrailListActivity::class.java))
-        }
-
-        showHomePhoto()
+        })
     }
 
-    // the first jpg png or webp in assets/photos
-    private fun showHomePhoto() {
-        val frame = findViewById<View>(R.id.homePhotoFrame)
-        val photo = findViewById<ImageView>(R.id.homePhoto)
-        val fileName = assets.list("photos").orEmpty()
-            .filter { name ->
-                name.substringAfterLast('.', "").lowercase() in setOf("jpg", "jpeg", "png", "webp")
-            }
-            .sorted()
-            .firstOrNull()
-        val bitmap = fileName?.let { decodeAsset("photos/$it") }
-        val content = findViewById<View>(R.id.homeContent)
-        if (bitmap == null) {
-            // no photo: keep the title block centred on the page
-            frame.visibility = View.GONE
-            (content.layoutParams as ViewGroup.MarginLayoutParams).topMargin = 0
-            content.requestLayout()
-            return
-        }
-        photo.setImageBitmap(bitmap)
-        findViewById<View>(R.id.homeTopSpace).visibility = View.GONE
-        findViewById<View>(R.id.homeBottomSpace).visibility = View.GONE
-        frame.visibility = View.VISIBLE
-
-        // photo fades in while slowly settling from a slight zoom
-        frame.alpha = 0f
-        photo.scaleX = 1.08f
-        photo.scaleY = 1.08f
-        frame.animate()
-            .alpha(1f)
-            .setDuration(900)
-            .setInterpolator(DecelerateInterpolator())
-            .start()
-        photo.animate()
-            .scaleX(1f)
-            .scaleY(1f)
-            .setDuration(2400)
-            .setInterpolator(DecelerateInterpolator())
-            .start()
-
-        // title block rises in just after the photo
-        val rise = 24f * resources.displayMetrics.density
-        content.alpha = 0f
-        content.translationY = rise
-        content.animate()
-            .alpha(1f)
-            .translationY(0f)
-            .setStartDelay(250)
-            .setDuration(800)
-            .setInterpolator(DecelerateInterpolator())
-            .start()
+    override fun onSupportNavigateUp(): Boolean {
+        return NavigationUI.navigateUp(navController, appBarConfiguration) || super.onSupportNavigateUp()
     }
 
-    private fun decodeAsset(path: String): Bitmap? {
-        return try {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            assets.open(path).use { BitmapFactory.decodeStream(it, null, bounds) }
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-            var sample = 1
-            while (bounds.outWidth / sample > 1280 || bounds.outHeight / sample > 1280) {
-                sample *= 2
-            }
-            val options = BitmapFactory.Options().apply { inSampleSize = sample }
-            assets.open(path).use { BitmapFactory.decodeStream(it, null, options) }
-        } catch (_: Exception) {
-            null
+    // already on a blank add form: leave it. an open edit is popped so the new form is empty.
+    private fun openAddForm(): Boolean {
+        val onForm = navController.currentDestination?.id == R.id.addEditFragment
+        val editing = onForm &&
+            (navController.currentBackStackEntry?.arguments?.getLong("id", -1L) ?: -1L) != -1L
+        if (onForm && !editing) return true
+        if (editing) navController.popBackStack(R.id.addEditFragment, true)
+        navController.navigate(
+            R.id.addEditFragment,
+            bundleOf("id" to -1L),
+            drawerOptions(restoreForm = false)
+        )
+        return true
+    }
+
+    // same options NavigationUI uses for a drawer item: one copy, and the stack falls back to home
+    private fun drawerOptions(restoreForm: Boolean): NavOptions {
+        return navOptions {
+            launchSingleTop = true
+            popUpTo(R.id.homeFragment) { saveState = true }
+            restoreState = restoreForm
         }
     }
 }

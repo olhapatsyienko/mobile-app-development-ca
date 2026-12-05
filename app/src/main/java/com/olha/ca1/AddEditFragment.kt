@@ -4,19 +4,24 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
 import android.widget.ArrayAdapter
-import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.RatingBar
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
+import androidx.core.os.bundleOf
+import androidx.fragment.app.Fragment
+import androidx.fragment.app.setFragmentResult
+import androidx.fragment.app.setFragmentResultListener
+import androidx.navigation.fragment.findNavController
 
-class AddEditActivity : AppCompatActivity() {
+class AddEditFragment : Fragment() {
 
     private lateinit var nameInput: EditText
     private lateinit var descriptionInput: EditText
@@ -30,13 +35,16 @@ class AddEditActivity : AppCompatActivity() {
 
     private var editingId: Long? = null
     private var selectedImageUri: Uri? = null
+    // the view is destroyed while the map picker is open. coming back must not reload the saved trail over what was typed.
+    private var formReady = false
 
     // gallery picker. a cancelled pick leaves the current preview alone
     private val imagePicker =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             if (uri != null) {
+                val context = context ?: return@registerForActivityResult
                 try {
-                    contentResolver.takePersistableUriPermission(
+                    context.contentResolver.takePersistableUriPermission(
                         uri,
                         Intent.FLAG_GRANT_READ_URI_PERMISSION
                     )
@@ -44,9 +52,9 @@ class AddEditActivity : AppCompatActivity() {
                     // some providers do not grant persistable access
                 }
 
-                val stored = TrailImages.keep(this, uri)
+                val stored = TrailImages.keep(context, uri)
                 if (stored == null) {
-                    Toast.makeText(this, "Couldn't read that photo", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Couldn't read that photo", Toast.LENGTH_SHORT).show()
                 } else {
                     selectedImageUri = stored
                     showPreview(stored)
@@ -54,54 +62,56 @@ class AddEditActivity : AppCompatActivity() {
             }
         }
 
-    // map picker. a cancelled visit leaves the coordinate fields alone
-    private val mapPicker =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            if (result.resultCode == RESULT_OK) {
-                val data = result.data ?: return@registerForActivityResult
-                latitudeInput.setText(data.getDoubleExtra("latitude", 0.0).toString())
-                longitudeInput.setText(data.getDoubleExtra("longitude", 0.0).toString())
-            }
-        }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        setContentView(R.layout.activity_add_edit)
-        attachDrawer()
+        editingId = arguments?.getLong("id", -1L)?.takeIf { it != -1L }
+        // the picker pops with the point that was confirmed. a cancel leaves the fields alone.
+        setFragmentResultListener(LOCATION_RESULT) { _, bundle ->
+            if (!::latitudeInput.isInitialized) return@setFragmentResultListener
+            latitudeInput.setText(bundle.getDouble("latitude").toString())
+            longitudeInput.setText(bundle.getDouble("longitude").toString())
+        }
+    }
 
-        nameInput = findViewById(R.id.nameInput)
-        descriptionInput = findViewById(R.id.descriptionInput)
-        locationInput = findViewById(R.id.locationInput)
-        latitudeInput = findViewById(R.id.latitudeInput)
-        longitudeInput = findViewById(R.id.longitudeInput)
-        difficultyInput = findViewById(R.id.difficultyInput)
-        distanceInput = findViewById(R.id.distanceInput)
-        ratingInput = findViewById(R.id.ratingInput)
-        imagePreview = findViewById(R.id.imageViewAdd)
-        showPreview(null)
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?
+    ): View {
+        return inflater.inflate(R.layout.activity_add_edit, container, false)
+    }
 
-        findViewById<Button>(R.id.imagePickButton).setOnClickListener {
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+
+        nameInput = view.findViewById(R.id.nameInput)
+        descriptionInput = view.findViewById(R.id.descriptionInput)
+        locationInput = view.findViewById(R.id.locationInput)
+        latitudeInput = view.findViewById(R.id.latitudeInput)
+        longitudeInput = view.findViewById(R.id.longitudeInput)
+        difficultyInput = view.findViewById(R.id.difficultyInput)
+        distanceInput = view.findViewById(R.id.distanceInput)
+        ratingInput = view.findViewById(R.id.ratingInput)
+        imagePreview = view.findViewById(R.id.imageViewAdd)
+        if (formReady) showPreview(selectedImageUri)
+
+        view.findViewById<View>(R.id.imagePickButton).setOnClickListener {
             imagePicker.launch(arrayOf("image/*"))
         }
 
-        findViewById<Button>(R.id.pickLocationButton).setOnClickListener {
-            val intent = Intent(this, MapPickerActivity::class.java)
+        view.findViewById<View>(R.id.pickLocationButton).setOnClickListener {
+            val args = bundleOf("id" to (editingId ?: -1L))
             val latitude = latitudeInput.text.toString().trim().toDoubleOrNull()
             val longitude = longitudeInput.text.toString().trim().toDoubleOrNull()
             if (latitude != null && longitude != null) {
-                intent.putExtra("latitude", latitude)
-                intent.putExtra("longitude", longitude)
+                args.putString("latitude", latitude.toString())
+                args.putString("longitude", longitude.toString())
             }
             val name = nameInput.text.toString().trim()
-            if (name.isNotEmpty()) {
-                intent.putExtra("title", name)
-            }
-            editingId?.let { intent.putExtra("id", it) }
-            mapPicker.launch(intent)
+            if (name.isNotEmpty()) args.putString("title", name)
+            findNavController().navigate(R.id.mapPickerFragment, args)
         }
 
-        // ensure text fields accept letters 
         nameInput.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
         descriptionInput.inputType =
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
@@ -116,33 +126,31 @@ class AddEditActivity : AppCompatActivity() {
 
         val difficulties = resources.getStringArray(R.array.difficulty_levels)
         difficultyInput.adapter = ArrayAdapter(
-            this,
+            requireContext(),
             R.layout.spinner_item,
             difficulties
         ).also {
             it.setDropDownViewResource(R.layout.spinner_item)
         }
 
-        val saveButton = findViewById<Button>(R.id.saveButton)
-        val cancelButton = findViewById<Button>(R.id.cancelButton)
-
-        editingId = intent.getLongExtra("id", -1L).takeIf { it != -1L }
-
         if (editingId != null) {
-            findViewById<TextView>(R.id.formTitle).text = "Edit Trail"
-            loadExistingTrail(editingId!!)
+            view.findViewById<TextView>(R.id.formTitle).text = "Edit Trail"
+            if (!formReady) loadExistingTrail(editingId!!)
         }
+        formReady = true
 
-        saveButton.setOnClickListener { saveTrail() }
-        cancelButton.setOnClickListener { finish() }
+        view.findViewById<View>(R.id.saveButton).setOnClickListener { saveTrail() }
+        view.findViewById<View>(R.id.cancelButton).setOnClickListener {
+            findNavController().popBackStack()
+        }
     }
 
     private fun loadExistingTrail(id: Long) {
         val trail = AppData.trails.findOne(id)
 
         if (trail == null) {
-            Toast.makeText(this, "Trail not found", Toast.LENGTH_SHORT).show()
-            finish()
+            Toast.makeText(requireContext(), "Trail not found", Toast.LENGTH_SHORT).show()
+            findNavController().popBackStack()
             return
         }
 
@@ -165,13 +173,15 @@ class AddEditActivity : AppCompatActivity() {
 
     // placeholder until a photo is chosen or restored from the trail
     private fun showPreview(uri: Uri?) {
-        val bitmap = uri?.let { TrailImages.load(this, it) }
+        if (!::imagePreview.isInitialized) return
+        val preview = imagePreview
+        val bitmap = uri?.let { TrailImages.load(requireContext(), it) }
         if (bitmap != null) {
-            imagePreview.scaleType = ImageView.ScaleType.CENTER_CROP
-            imagePreview.setImageBitmap(bitmap)
+            preview.scaleType = ImageView.ScaleType.CENTER_CROP
+            preview.setImageBitmap(bitmap)
         } else {
-            imagePreview.scaleType = ImageView.ScaleType.CENTER
-            imagePreview.setImageResource(android.R.drawable.ic_menu_gallery)
+            preview.scaleType = ImageView.ScaleType.CENTER
+            preview.setImageResource(android.R.drawable.ic_menu_gallery)
         }
     }
 
@@ -208,26 +218,28 @@ class AddEditActivity : AppCompatActivity() {
         }
 
         val rating = ratingInput.rating.toDouble()
+        val savedId: Long
 
         if (editingId == null) {
-            AppData.trails.create(
-                Trail(
-                    name = name,
-                    description = description,
-                    location = location,
-                    latitude = latitude,
-                    longitude = longitude,
-                    difficulty = difficulty,
-                    distance = distance,
-                    rating = rating,
-                    imageUri = selectedImageUri?.toString()
-                )
+            val trail = Trail(
+                name = name,
+                description = description,
+                location = location,
+                latitude = latitude,
+                longitude = longitude,
+                difficulty = difficulty,
+                distance = distance,
+                rating = rating,
+                imageUri = selectedImageUri?.toString()
             )
-            Toast.makeText(this, "Trail created", Toast.LENGTH_SHORT).show()
+            AppData.trails.create(trail)
+            savedId = trail.id
+            Toast.makeText(requireContext(), "Trail created", Toast.LENGTH_SHORT).show()
         } else {
+            savedId = editingId!!
             AppData.trails.update(
                 Trail(
-                    id = editingId!!,
+                    id = savedId,
                     name = name,
                     description = description,
                     location = location,
@@ -239,11 +251,12 @@ class AddEditActivity : AppCompatActivity() {
                     imageUri = selectedImageUri?.toString()
                 )
             )
-            Toast.makeText(this, "Trail updated", Toast.LENGTH_SHORT).show()
+            Toast.makeText(requireContext(), "Trail updated", Toast.LENGTH_SHORT).show()
         }
 
-        TrailCloud.save(this)
-        finish()
+        TrailCloud.save(requireContext())
+        setFragmentResult(TRAIL_RESULT, bundleOf("id" to savedId))
+        findNavController().popBackStack()
     }
 
     // empty stays unset. a value that is not a number is rejected
@@ -258,7 +271,7 @@ class AddEditActivity : AppCompatActivity() {
         return value
     }
 
-    // non empty text that includes at least one letter  
+    // non empty text that includes at least one letter
     private fun isValidText(value: String): Boolean {
         return value.isNotEmpty() && value.any { it.isLetter() }
     }

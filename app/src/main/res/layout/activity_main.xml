@@ -7,7 +7,7 @@
     android:background="@color/sand">
 
     <LinearLayout
-        android:id="@+id/main"
+        android:id="@+id/hostContent"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:background="@color/sand"
@@ -19,94 +19,18 @@
             android:layout_height="?attr/actionBarSize"
             android:background="@color/forest"
             android:theme="@style/ThemeOverlay.AppCompat.Dark.ActionBar"
+            app:popupTheme="@style/ThemeOverlay.HikingHub.PopupMenu"
             app:titleTextColor="@color/sand" />
 
-        <!-- photo fills the space above the title and fades into the background -->
-        <FrameLayout
-            android:id="@+id/homePhotoFrame"
+        <androidx.fragment.app.FragmentContainerView
+            android:id="@+id/navHost"
+            android:name="androidx.navigation.fragment.NavHostFragment"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:foreground="@drawable/bg_home_photo_overlay"
-            android:visibility="gone">
+            app:defaultNavHost="true"
+            app:navGraph="@navigation/nav_graph" />
 
-            <ImageView
-                android:id="@+id/homePhoto"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:contentDescription="Home photo"
-                android:scaleType="centerCrop" />
-
-        </FrameLayout>
-
-        <!-- takes the photo's place when there is no photo, so the title stays centred -->
-        <Space
-            android:id="@+id/homeTopSpace"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1" />
-
-        <LinearLayout
-            android:id="@+id/homeContent"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="-56dp"
-            android:gravity="center_horizontal"
-            android:orientation="vertical"
-            android:paddingHorizontal="40dp"
-            android:paddingBottom="40dp">
-
-            <TextView
-                android:id="@+id/mainTitle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="serif"
-                android:letterSpacing="0.04"
-                android:text="HikingHub"
-                android:textColor="@color/forest"
-                android:textSize="40sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:alpha="0.7"
-                android:text="Find your next trail"
-                android:textColor="@color/forest"
-                android:textSize="15sp" />
-
-            <TextView
-                android:id="@+id/signedInAs"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:alpha="0.7"
-                android:gravity="center"
-                android:textColor="@color/forest"
-                android:textSize="14sp" />
-
-            <View
-                android:layout_width="40dp"
-                android:layout_height="3dp"
-                android:layout_marginTop="18dp"
-                android:background="@color/trail_orange" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/viewTrailsButton"
-                style="@style/Widget.HikingHub.Button.Primary"
-                android:layout_width="match_parent"
-                android:layout_marginTop="32dp"
-                android:text="Discover" />
-
-        </LinearLayout>
-
-        <!-- with no photo this balances homeTopSpace; hidden when the photo shows -->
-        <Space
-            android:id="@+id/homeBottomSpace"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1" />
     </LinearLayout>
 
     <com.google.android.material.navigation.NavigationView
