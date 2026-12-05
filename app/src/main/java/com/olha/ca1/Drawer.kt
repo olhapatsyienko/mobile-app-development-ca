@@ -1,5 +1,6 @@
 package com.olha.ca1
 
+import android.app.ActivityOptions
 import android.content.Intent
 import android.view.View
 import android.widget.TextView
@@ -97,7 +98,7 @@ private fun AppCompatActivity.signOut() {
     AppData.trails.restore(emptyList())
     AppData.loadedFromCloud = false
     AppData.loadedFromApi = false
-    startActivity(
+    startFaded(
         Intent(this, LoginActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         }
@@ -110,7 +111,7 @@ private fun AppCompatActivity.openDrawerPage(destination: Class<out AppCompatAct
     if (this::class.java == destination) {
         return
     }
-    startActivity(
+    startFaded(
         Intent(this, destination).apply {
             // CLEAR_TOP removes every screen stacked above an existing copy of the destination
             // SINGLE_TOP reuses that destination instead of creating another one
@@ -125,7 +126,7 @@ private fun AppCompatActivity.openAddTrailPage() {
     if (this is AddEditActivity && !editingExistingTrail) {
         return
     }
-    startActivity(
+    startFaded(
         Intent(this, AddEditActivity::class.java).apply {
             addFlags(
                 if (editingExistingTrail) {
@@ -135,5 +136,17 @@ private fun AppCompatActivity.openAddTrailPage() {
                 }
             )
         }
+    )
+}
+
+// drawer screens fade. the trail photo uses a shared-element move instead.
+private fun AppCompatActivity.startFaded(intent: Intent) {
+    startActivity(
+        intent,
+        ActivityOptions.makeCustomAnimation(
+            this,
+            R.anim.fade_in_short,
+            R.anim.fade_out_short
+        ).toBundle()
     )
 }

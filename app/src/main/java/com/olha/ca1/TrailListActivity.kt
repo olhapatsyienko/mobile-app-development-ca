@@ -1,5 +1,6 @@
 package com.olha.ca1
 
+import android.app.ActivityOptions
 import android.app.Dialog
 import android.content.Intent
 import android.graphics.Color
@@ -14,12 +15,14 @@ import android.view.WindowManager
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.doOnPreDraw
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 
@@ -64,7 +67,7 @@ class TrailListActivity : AppCompatActivity() {
 
         adapter = TrailAdapter(
             trails = emptyList(),
-            onOpen = { trail -> openTrail(trail) },
+            onOpen = { trail, photo -> openTrail(trail, photo) },
             onEdit = { trail -> editTrail(trail) },
             onDelete = { trail -> deleteTrail(trail) }
         )
@@ -240,10 +243,19 @@ class TrailListActivity : AppCompatActivity() {
         }
     }
 
-    private fun openTrail(trail: Trail) {
+    private fun openTrail(trail: Trail, photo: ImageView) {
+        val transitionName = photo.transitionName
         val intent = Intent(this, TrailActivity::class.java)
-        intent.putExtra("id", trail.id)
-        startActivity(intent)
+            .putExtra("id", trail.id)
+            .putExtra(EXTRA_PHOTO_TRANSITION, transitionName)
+        val options = ActivityOptions.makeSceneTransitionAnimation(this, photo, transitionName)
+        startActivity(intent, options.toBundle())
+    }
+
+    // hold the return until the row is bound again, so the photo can move back onto it
+    override fun onActivityReenter(resultCode: Int, data: Intent?) {
+        postponeEnterTransition()
+        recyclerView.doOnPreDraw { startPostponedEnterTransition() }
     }
 
     // the same screen handles add and edit; an id extra means edit

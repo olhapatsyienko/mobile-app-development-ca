@@ -3,18 +3,26 @@ package com.olha.ca1
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.view.View
 import android.widget.ImageView
 import android.widget.RatingBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.doOnPreDraw
 import com.google.android.material.button.MaterialButton
+
+const val EXTRA_PHOTO_TRANSITION = "photoTransition"
+
+fun trailPhotoTransitionName(trailId: Long) = "trailPhoto_$trailId"
 
 // shows one trail and does not change it. edit opens the form for the same id.
 class TrailActivity : AppCompatActivity() {
 
     private var trailId: Long = -1L
+    private var waitingForPhotoTransition = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -24,8 +32,17 @@ class TrailActivity : AppCompatActivity() {
             return
         }
 
+        val photoTransition = intent.getStringExtra(EXTRA_PHOTO_TRANSITION)
+        if (!photoTransition.isNullOrEmpty()) {
+            postponeEnterTransition()
+            waitingForPhotoTransition = true
+        }
+
         enableEdgeToEdge()
         setContentView(R.layout.activity_trail)
+        if (!photoTransition.isNullOrEmpty()) {
+            ViewCompat.setTransitionName(findViewById(R.id.trailPhoto), photoTransition)
+        }
         attachDrawer()
 
         findViewById<MaterialButton>(R.id.editButton).setOnClickListener {
@@ -46,6 +63,10 @@ class TrailActivity : AppCompatActivity() {
         val trail = AppData.trails.findOne(trailId)
         if (trail == null) {
             Toast.makeText(this, "Trail not found", Toast.LENGTH_SHORT).show()
+            if (waitingForPhotoTransition) {
+                waitingForPhotoTransition = false
+                startPostponedEnterTransition()
+            }
             finish()
             return
         }
@@ -60,6 +81,16 @@ class TrailActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.latitudeText).text = trail.latitude?.toString().orEmpty()
         findViewById<TextView>(R.id.longitudeText).text = trail.longitude?.toString().orEmpty()
         showPhoto(trail.imageUri?.let { Uri.parse(it) })
+        releasePhotoTransition()
+    }
+
+    // the enter waits until this photo is on screen, then Back plays that move in reverse
+    private fun releasePhotoTransition() {
+        if (!waitingForPhotoTransition) return
+        waitingForPhotoTransition = false
+        findViewById<View>(R.id.trailPhoto).doOnPreDraw {
+            startPostponedEnterTransition()
+        }
     }
 
     private fun showPhoto(uri: Uri?) {

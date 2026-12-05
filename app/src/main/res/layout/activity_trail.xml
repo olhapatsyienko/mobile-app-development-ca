@@ -164,7 +164,8 @@
                         android:background="@drawable/bg_outline"
                         android:contentDescription="Trail photo"
                         android:scaleType="centerCrop"
-                        android:src="@android:drawable/ic_menu_gallery" />
+                        android:src="@android:drawable/ic_menu_gallery"
+                        android:transitionName="trailPhoto" />
 
                     <TextView
                         style="@style/Widget.HikingHub.FieldLabel"
