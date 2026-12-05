@@ -12,7 +12,7 @@
 
     <fragment
         android:id="@+id/trailListFragment"
-        android:name="com.olha.ca1.TrailListFragment"
+        android:name="com.olha.ca1.views.traillist.TrailListView"
         android:label="@string/nav_trail_list" />
 
     <fragment
