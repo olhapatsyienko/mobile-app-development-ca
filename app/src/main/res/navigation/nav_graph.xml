@@ -26,7 +26,7 @@
 
     <fragment
         android:id="@+id/addEditFragment"
-        android:name="com.olha.ca1.AddEditFragment"
+        android:name="com.olha.ca1.views.addedit.AddEditView"
         android:label="@string/nav_add_trail">
         <!-- -1 is a new trail. any other id is the trail being edited -->
         <argument

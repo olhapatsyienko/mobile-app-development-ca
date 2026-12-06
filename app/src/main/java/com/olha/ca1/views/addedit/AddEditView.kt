@@ -1,5 +1,6 @@
-package com.olha.ca1
+package com.olha.ca1.views.addedit
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -20,8 +21,16 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.setFragmentResult
 import androidx.fragment.app.setFragmentResultListener
 import androidx.navigation.fragment.findNavController
+import com.olha.ca1.LOCATION_RESULT
+import com.olha.ca1.R
+import com.olha.ca1.TRAIL_RESULT
+import com.olha.ca1.Trail
+import com.olha.ca1.TrailImages
 
-class AddEditFragment : Fragment() {
+// this fragment is the view. it creates the presenter and passes itself.
+class AddEditView : Fragment() {
+
+    private lateinit var presenter: AddEditPresenter
 
     private lateinit var nameInput: EditText
     private lateinit var descriptionInput: EditText
@@ -33,7 +42,6 @@ class AddEditFragment : Fragment() {
     private lateinit var ratingInput: RatingBar
     private lateinit var imagePreview: ImageView
 
-    private var editingId: Long? = null
     private var selectedImageUri: Uri? = null
     // the view is destroyed while the map picker is open. coming back must not reload the saved trail over what was typed.
     private var formReady = false
@@ -64,7 +72,7 @@ class AddEditFragment : Fragment() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        editingId = arguments?.getLong("id", -1L)?.takeIf { it != -1L }
+        presenter = AddEditPresenter(this)
         // the picker pops with the point that was confirmed. a cancel leaves the fields alone.
         setFragmentResultListener(LOCATION_RESULT) { _, bundle ->
             if (!::latitudeInput.isInitialized) return@setFragmentResultListener
@@ -96,20 +104,10 @@ class AddEditFragment : Fragment() {
         if (formReady) showPreview(selectedImageUri)
 
         view.findViewById<View>(R.id.imagePickButton).setOnClickListener {
-            imagePicker.launch(arrayOf("image/*"))
+            presenter.doSelectImage()
         }
-
         view.findViewById<View>(R.id.pickLocationButton).setOnClickListener {
-            val args = bundleOf("id" to (editingId ?: -1L))
-            val latitude = latitudeInput.text.toString().trim().toDoubleOrNull()
-            val longitude = longitudeInput.text.toString().trim().toDoubleOrNull()
-            if (latitude != null && longitude != null) {
-                args.putString("latitude", latitude.toString())
-                args.putString("longitude", longitude.toString())
-            }
-            val name = nameInput.text.toString().trim()
-            if (name.isNotEmpty()) args.putString("title", name)
-            findNavController().navigate(R.id.mapPickerFragment, args)
+            presenter.doSetLocation()
         }
 
         nameInput.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
@@ -133,27 +131,62 @@ class AddEditFragment : Fragment() {
             it.setDropDownViewResource(R.layout.spinner_item)
         }
 
+        val editingId = arguments?.getLong("id", -1L)?.takeIf { it != -1L }
         if (editingId != null) {
             view.findViewById<TextView>(R.id.formTitle).text = "Edit Trail"
-            if (!formReady) loadExistingTrail(editingId!!)
         }
+        if (!formReady) presenter.doLoad(editingId)
         formReady = true
 
-        view.findViewById<View>(R.id.saveButton).setOnClickListener { saveTrail() }
-        view.findViewById<View>(R.id.cancelButton).setOnClickListener {
-            findNavController().popBackStack()
-        }
+        view.findViewById<View>(R.id.saveButton).setOnClickListener { presenter.doAddOrSave() }
+        view.findViewById<View>(R.id.cancelButton).setOnClickListener { presenter.doCancel() }
     }
 
-    private fun loadExistingTrail(id: Long) {
-        val trail = AppData.trails.findOne(id)
+    fun contextIfAdded(): Context? = if (isAdded) context else null
 
-        if (trail == null) {
-            Toast.makeText(requireContext(), "Trail not found", Toast.LENGTH_SHORT).show()
-            findNavController().popBackStack()
-            return
-        }
+    fun nameText(): String = nameInput.text.toString().trim()
 
+    fun descriptionText(): String = descriptionInput.text.toString().trim()
+
+    fun locationText(): String = locationInput.text.toString().trim()
+
+    fun latitudeText(): String = latitudeInput.text.toString().trim()
+
+    fun longitudeText(): String = longitudeInput.text.toString().trim()
+
+    fun distanceText(): String = distanceInput.text.toString().trim()
+
+    fun difficulty(): String = difficultyInput.selectedItem.toString()
+
+    fun rating(): Double = ratingInput.rating.toDouble()
+
+    fun imageUri(): String? = selectedImageUri?.toString()
+
+    fun showNameError(message: String?) {
+        nameInput.error = message
+    }
+
+    fun showDescriptionError(message: String?) {
+        descriptionInput.error = message
+    }
+
+    fun showLocationError(message: String?) {
+        locationInput.error = message
+    }
+
+    fun showLatitudeError(message: String?) {
+        latitudeInput.error = message
+    }
+
+    fun showLongitudeError(message: String?) {
+        longitudeInput.error = message
+    }
+
+    fun showDistanceError(message: String?) {
+        distanceInput.error = message
+    }
+
+    fun showTrail(trail: Trail) {
         nameInput.setText(trail.name)
         descriptionInput.setText(trail.description)
         locationInput.setText(trail.location)
@@ -171,6 +204,41 @@ class AddEditFragment : Fragment() {
         showPreview(selectedImageUri)
     }
 
+    fun showMissingTrail() {
+        val context = contextIfAdded() ?: return
+        Toast.makeText(context, "Trail not found", Toast.LENGTH_SHORT).show()
+        close()
+    }
+
+    fun showSaved(message: String, id: Long) {
+        val context = contextIfAdded() ?: return
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        setFragmentResult(TRAIL_RESULT, bundleOf("id" to id))
+        close()
+    }
+
+    fun openGallery() {
+        imagePicker.launch(arrayOf("image/*"))
+    }
+
+    fun openMapPicker() {
+        val editingId = arguments?.getLong("id", -1L) ?: -1L
+        val args = bundleOf("id" to editingId)
+        val latitude = latitudeText().toDoubleOrNull()
+        val longitude = longitudeText().toDoubleOrNull()
+        if (latitude != null && longitude != null) {
+            args.putString("latitude", latitude.toString())
+            args.putString("longitude", longitude.toString())
+        }
+        val name = nameText()
+        if (name.isNotEmpty()) args.putString("title", name)
+        findNavController().navigate(R.id.mapPickerFragment, args)
+    }
+
+    fun close() {
+        findNavController().popBackStack()
+    }
+
     // placeholder until a photo is chosen or restored from the trail
     private fun showPreview(uri: Uri?) {
         if (!::imagePreview.isInitialized) return
@@ -183,96 +251,5 @@ class AddEditFragment : Fragment() {
             preview.scaleType = ImageView.ScaleType.CENTER
             preview.setImageResource(android.R.drawable.ic_menu_gallery)
         }
-    }
-
-    private fun saveTrail() {
-        val name = nameInput.text.toString().trim()
-        val description = descriptionInput.text.toString().trim()
-        val location = locationInput.text.toString().trim()
-        val difficulty = difficultyInput.selectedItem.toString()
-
-        if (!isValidText(name)) {
-            nameInput.error = "Enter a name using letters"
-            return
-        }
-
-        if (!isValidText(description)) {
-            descriptionInput.error = "Enter a description using letters"
-            return
-        }
-
-        if (!isValidText(location)) {
-            locationInput.error = "Enter a location using letters"
-            return
-        }
-
-        val latitude = readCoordinate(latitudeInput)
-        if (latitudeInput.error != null) return
-        val longitude = readCoordinate(longitudeInput)
-        if (longitudeInput.error != null) return
-
-        val distance = distanceInput.text.toString().trim().toDoubleOrNull()
-        if (distance == null || distance < 0) {
-            distanceInput.error = "Enter a valid number (km)"
-            return
-        }
-
-        val rating = ratingInput.rating.toDouble()
-        val savedId: Long
-
-        if (editingId == null) {
-            val trail = Trail(
-                name = name,
-                description = description,
-                location = location,
-                latitude = latitude,
-                longitude = longitude,
-                difficulty = difficulty,
-                distance = distance,
-                rating = rating,
-                imageUri = selectedImageUri?.toString()
-            )
-            AppData.trails.create(trail)
-            savedId = trail.id
-            Toast.makeText(requireContext(), "Trail created", Toast.LENGTH_SHORT).show()
-        } else {
-            savedId = editingId!!
-            AppData.trails.update(
-                Trail(
-                    id = savedId,
-                    name = name,
-                    description = description,
-                    location = location,
-                    latitude = latitude,
-                    longitude = longitude,
-                    difficulty = difficulty,
-                    distance = distance,
-                    rating = rating,
-                    imageUri = selectedImageUri?.toString()
-                )
-            )
-            Toast.makeText(requireContext(), "Trail updated", Toast.LENGTH_SHORT).show()
-        }
-
-        TrailCloud.save(requireContext())
-        setFragmentResult(TRAIL_RESULT, bundleOf("id" to savedId))
-        findNavController().popBackStack()
-    }
-
-    // empty stays unset. a value that is not a number is rejected
-    private fun readCoordinate(input: EditText): Double? {
-        val text = input.text.toString().trim()
-        if (text.isEmpty()) {
-            input.error = null
-            return null
-        }
-        val value = text.toDoubleOrNull()
-        input.error = if (value == null) "Enter a valid number" else null
-        return value
-    }
-
-    // non empty text that includes at least one letter
-    private fun isValidText(value: String): Boolean {
-        return value.isNotEmpty() && value.any { it.isLetter() }
     }
 }
