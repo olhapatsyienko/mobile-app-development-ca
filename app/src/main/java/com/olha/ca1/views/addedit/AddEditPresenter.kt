@@ -3,11 +3,14 @@ package com.olha.ca1.views.addedit
 import com.olha.ca1.AppData
 import com.olha.ca1.Trail
 import com.olha.ca1.TrailCloud
+import com.olha.ca1.signedInName
+import com.olha.ca1.signedInUid
 
 // the add and edit screen creates this and passes itself. model reads and writes stay here
 class AddEditPresenter(private val view: AddEditView) {
 
     private var editingId: Long? = null
+    private var saving = false
 
     // null is a new trail. an id loads that trail, unless the view is already holding what was typed
     fun doLoad(id: Long?) {
@@ -34,6 +37,7 @@ class AddEditPresenter(private val view: AddEditView) {
     }
 
     fun doAddOrSave() {
+        if (saving) return
         val context = view.contextIfAdded() ?: return
         val name = view.nameText()
         val description = view.descriptionText()
@@ -68,28 +72,36 @@ class AddEditPresenter(private val view: AddEditView) {
 
         val rating = view.rating()
         val imageUri = view.imageUri()
-        val savedId: Long
-        val message: String
         if (editingId == null) {
-            val trail = Trail(
-                name = name,
-                description = description,
-                location = location,
-                latitude = latitude.value,
-                longitude = longitude.value,
-                difficulty = difficulty,
-                distance = distance,
-                rating = rating,
-                imageUri = imageUri
-            )
-            AppData.trails.create(trail)
-            savedId = trail.id
-            message = "Trail created"
-        } else {
-            savedId = editingId!!
-            AppData.trails.update(
-                Trail(
-                    id = savedId,
+            saving = true
+            val appContext = context.applicationContext
+            val ownerUid = signedInUid()
+            val ownerName = signedInName()
+            TrailCloud.allocateSharedId(appContext) { id ->
+                if (id == null) {
+                    val trail = Trail(
+                        name = name,
+                        description = description,
+                        location = location,
+                        latitude = latitude.value,
+                        longitude = longitude.value,
+                        difficulty = difficulty,
+                        distance = distance,
+                        rating = rating,
+                        imageUri = imageUri,
+                        ownerUid = ownerUid,
+                        ownerName = ownerName,
+                        shared = false,
+                        pendingShare = true
+                    )
+                    AppData.trails.create(trail)
+                    TrailCloud.save(appContext)
+                    saving = false
+                    if (view.contextIfAdded() != null) view.showSaved("Trail created", trail.id)
+                    return@allocateSharedId
+                }
+                val trail = Trail(
+                    id = id,
                     name = name,
                     description = description,
                     location = location,
@@ -98,14 +110,49 @@ class AddEditPresenter(private val view: AddEditView) {
                     difficulty = difficulty,
                     distance = distance,
                     rating = rating,
-                    imageUri = imageUri
+                    imageUri = imageUri,
+                    ownerUid = ownerUid,
+                    ownerName = ownerName,
+                    shared = true
                 )
-            )
-            message = "Trail updated"
+                AppData.trails.addKeptId(trail)
+                TrailCloud.writeShared(appContext, trail) { ok ->
+                    if (!ok) {
+                        trail.shared = false
+                        trail.pendingShare = true
+                    }
+                    TrailCloud.save(appContext)
+                    saving = false
+                    if (view.contextIfAdded() != null) view.showSaved("Trail created", trail.id)
+                }
+            }
+            return
         }
 
+        val savedId = editingId!!
+        val existing = AppData.trails.findOne(savedId)
+        val updated = Trail(
+            id = savedId,
+            name = name,
+            description = description,
+            location = location,
+            latitude = latitude.value,
+            longitude = longitude.value,
+            difficulty = difficulty,
+            distance = distance,
+            rating = rating,
+            imageUri = imageUri,
+            ownerUid = existing?.ownerUid.orEmpty(),
+            ownerName = existing?.ownerName.orEmpty(),
+            shared = existing?.shared == true,
+            pendingShare = existing?.pendingShare == true
+        )
+        AppData.trails.update(updated)
+        if (updated.shared && updated.ownerUid.isNotEmpty() && updated.ownerUid == signedInUid()) {
+            TrailCloud.writeShared(context, updated)
+        }
         TrailCloud.save(context)
-        view.showSaved(message, savedId)
+        view.showSaved("Trail updated", savedId)
     }
 
     // empty stays unset. a value that is not a number is rejected

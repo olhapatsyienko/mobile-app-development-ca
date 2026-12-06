@@ -15,5 +15,6 @@ data class Trail(
     var imageUri: String? = null,
     var ownerUid: String = "",
     var ownerName: String = "",
-    var shared: Boolean = false
+    var shared: Boolean = false,
+    var pendingShare: Boolean = false
 )
