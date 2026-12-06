@@ -12,5 +12,9 @@ data class Trail(
     var difficulty: String = "",
     var distance: Double = 0.0,
     var rating: Double = 0.0,
-    var imageUri: String? = null
+    var imageUri: String? = null,
+    var ownerUid: String = "",
+    var ownerName: String = "",
+    var shared: Boolean = false,
+    var pendingShare: Boolean = false
 )

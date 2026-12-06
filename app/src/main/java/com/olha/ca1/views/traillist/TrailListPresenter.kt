@@ -4,6 +4,7 @@ import com.olha.ca1.AppData
 import com.olha.ca1.Trail
 import com.olha.ca1.TrailCloud
 import com.olha.ca1.TrailRoutes
+import com.olha.ca1.signedInUid
 
 // the list screen creates this and passes itself. model reads and writes stay here.
 class TrailListPresenter(private val view: TrailListView) {
@@ -34,7 +35,12 @@ class TrailListPresenter(private val view: TrailListView) {
 
     fun doDelete(id: Long) {
         val context = view.contextIfAdded() ?: return
+        val trail = AppData.trails.findOne(id)
         AppData.trails.delete(id)
+        val uid = signedInUid()
+        if (trail != null && trail.shared && trail.ownerUid.isNotEmpty() && trail.ownerUid == uid) {
+            TrailCloud.removeShared(context, id)
+        }
         TrailCloud.save(context)
         showCurrent()
     }

@@ -41,16 +41,12 @@ object TrailRoutes {
                 waiting.add(onReady)
                 return
             }
-            if ((AppData.loadedFromCloud || AppData.loadedFromApi) && !missing()) {
-                main.post { onReady(Load.READY) }
-                return
-            }
             loading = true
             generation
         }
 
         if (AppData.loadedFromCloud || AppData.loadedFromApi) {
-            fillMissing(app, started) { finish(Load.READY, onReady) }
+            deliverPersonal(app, started, onReady)
             return
         }
 
@@ -59,13 +55,38 @@ object TrailRoutes {
             when (result) {
                 TrailCloud.Result.FOUND -> {
                     applyKnownStarts()
-                    if (missing()) fillMissing(app, started) { finish(Load.READY, onReady) }
-                    else finish(Load.READY, onReady)
+                    deliverPersonal(app, started, onReady)
                 }
                 TrailCloud.Result.MISSING -> replaceFromNetwork(app, upload = true, started, onReady)
                 TrailCloud.Result.OFF -> replaceFromNetwork(app, upload = false, started, onReady)
                 TrailCloud.Result.FAILED -> finish(Load.FAILED, onReady)
             }
+        }
+    }
+
+    // the account list is in memory. shared trails are added before the screen reads it.
+    private fun deliverPersonal(app: Context, started: Int, onReady: (Load) -> Unit) {
+        val ready = {
+            if (current(started)) {
+                mergeShared(app, started) {
+                    if (current(started)) finish(Load.READY, onReady)
+                }
+            }
+        }
+        if (missing()) fillMissing(app, started, ready) else ready()
+    }
+
+    // a shared id already on this account is left as it is. catalogue trails are not in this node.
+    private fun mergeShared(context: Context, started: Int, onDone: () -> Unit) {
+        TrailCloud.readShared(context) { incoming ->
+            if (!current(started)) return@readShared
+            if (incoming != null) {
+                val have = AppData.trails.findAll().map { it.id }.toHashSet()
+                for (trail in incoming) {
+                    if (trail.id !in have) AppData.trails.addKeptId(trail)
+                }
+            }
+            onDone()
         }
     }
 
@@ -88,13 +109,17 @@ object TrailRoutes {
             main.post {
                 if (!current(started)) return@post
                 if (trails.isEmpty()) {
-                    finish(Load.EMPTY, onReady)
+                    mergeShared(context, started) {
+                        if (current(started)) finish(Load.EMPTY, onReady)
+                    }
                     return@post
                 }
                 AppData.trails.replaceAll(trails)
                 AppData.loadedFromApi = true
                 if (upload) TrailCloud.save(context)
-                finish(Load.READY, onReady)
+                mergeShared(context, started) {
+                    if (current(started)) finish(Load.READY, onReady)
+                }
             }
         }.start()
     }

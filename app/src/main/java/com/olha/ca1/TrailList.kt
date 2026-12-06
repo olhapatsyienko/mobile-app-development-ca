@@ -15,6 +15,12 @@ class TrailList {
         trails.add(trail)
     }
 
+    // keeps the id it was given. the counter moves only when that id is higher.
+    fun addKeptId(trail: Trail) {
+        trails.add(trail)
+        if (trail.id > lastId.get()) lastId.set(trail.id)
+    }
+
     fun replaceAll(newTrails: List<Trail>) {
         val incoming = newTrails.toList()
         trails.clear()
@@ -41,6 +47,10 @@ class TrailList {
             found.distance = trail.distance
             found.rating = trail.rating
             found.imageUri = trail.imageUri
+            found.ownerUid = trail.ownerUid
+            found.ownerName = trail.ownerName
+            found.shared = trail.shared
+            found.pendingShare = trail.pendingShare
             true
         } else {
             false

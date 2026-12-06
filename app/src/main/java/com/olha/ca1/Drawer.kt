@@ -9,6 +9,14 @@ import com.google.android.material.navigation.NavigationView
 import com.google.firebase.auth.FirebaseAuth
 import java.util.Locale
 
+fun signedInUid(): String {
+    return try {
+        FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
+    } catch (_: Exception) {
+        ""
+    }
+}
+
 // the account has an email, not a separate name, so the part before @ stands in for one
 fun signedInName(): String {
     val user = try {
