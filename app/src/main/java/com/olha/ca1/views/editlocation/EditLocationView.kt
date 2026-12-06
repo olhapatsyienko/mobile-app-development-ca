@@ -1,19 +1,21 @@
-package com.olha.ca1
+package com.olha.ca1.views.editlocation
 
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.view.LayoutInflater
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.os.bundleOf
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.setFragmentResult
 import androidx.navigation.fragment.findNavController
+import com.olha.ca1.LOCATION_RESULT
+import com.olha.ca1.R
+import com.olha.ca1.TrailNameBubble
+import com.olha.ca1.views.map.TrailPin
 import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
@@ -21,11 +23,14 @@ import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.MapEventsOverlay
 import org.osmdroid.views.overlay.Marker
-import org.osmdroid.views.overlay.infowindow.MarkerInfoWindow
 import org.osmdroid.views.overlay.mylocation.GpsMyLocationProvider
 import org.osmdroid.views.overlay.mylocation.MyLocationNewOverlay
 
-class MapPickerFragment : Fragment() {
+// this fragment is the view. it creates the presenter and passes itself.
+class EditLocationView : Fragment() {
+
+    private lateinit var presenter: EditLocationPresenter
+
     private var map: MapView? = null
     private var selectedPoint: GeoPoint? = null
     private var marker: Marker? = null
@@ -38,6 +43,11 @@ class MapPickerFragment : Fragment() {
                 granted[Manifest.permission.ACCESS_COARSE_LOCATION] == true
             if (allowed) showMyLocation()
         }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        presenter = EditLocationPresenter(this)
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -85,7 +95,8 @@ class MapPickerFragment : Fragment() {
         mapView.overlays.add(MapEventsOverlay(receiver))
 
         if (hasPoint) setSelectedPoint(start)
-        showExistingMarkers()
+        val editingId = arguments?.getLong("id", -1L) ?: -1L
+        presenter.doLoad(editingId)
         requestLocationIfNeeded()
 
         view.findViewById<View>(R.id.confirmLocationButton).setOnClickListener {
@@ -99,6 +110,29 @@ class MapPickerFragment : Fragment() {
             )
             findNavController().popBackStack()
         }
+    }
+
+    fun showPins(pins: List<TrailPin>) {
+        val mapView = map ?: return
+        val bubble = TrailNameBubble(mapView) { id -> openTrail(id) }
+
+        pins.forEach { pin ->
+            val trailMarker = Marker(mapView).apply {
+                position = GeoPoint(pin.latitude, pin.longitude)
+                title = pin.name
+                relatedObject = pin.id
+                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                setPanToView(false)
+                infoWindow = bubble
+                setOnMarkerClickListener { marker, _ ->
+                    marker.showInfoWindow()
+                    true
+                }
+            }
+            mapView.overlays.add(trailMarker)
+        }
+
+        mapView.invalidate()
     }
 
     private fun setSelectedPoint(point: GeoPoint) {
@@ -195,66 +229,8 @@ class MapPickerFragment : Fragment() {
         }
     }
 
-    private fun showExistingMarkers() {
-        val mapView = map ?: return
-        val editingId = arguments?.getLong("id", -1L) ?: -1L
-        val bubble = TrailNameBubble(mapView) { id -> openTrail(id) }
-
-        AppData.trails.findAll().forEach { trail ->
-            val latitude = trail.latitude ?: return@forEach
-            val longitude = trail.longitude ?: return@forEach
-            if (trail.id == editingId) return@forEach
-
-            val trailMarker = Marker(mapView).apply {
-                position = GeoPoint(latitude, longitude)
-                title = trail.name
-                relatedObject = trail.id
-                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-                setPanToView(false)
-                infoWindow = bubble
-                setOnMarkerClickListener { marker, _ ->
-                    marker.showInfoWindow()
-                    true
-                }
-            }
-            mapView.overlays.add(trailMarker)
-        }
-
-        mapView.invalidate()
-    }
-
     // leaves this map on the back stack. the id is the trail the pin named.
     private fun openTrail(id: Long) {
         findNavController().navigate(R.id.addEditFragment, bundleOf("id" to id))
-    }
-}
-
-// osmdroid name bubble. a tap on the bubble opens the trail, a tap on the pin only shows the name
-class TrailNameBubble(
-    mapView: MapView,
-    private val onOpenTrail: (Long) -> Unit
-) : MarkerInfoWindow(org.osmdroid.library.R.layout.bonuspack_bubble, mapView) {
-
-    init {
-        view.setOnTouchListener { _, event ->
-            if (event.action == MotionEvent.ACTION_UP) {
-                val id = markerReference?.relatedObject as? Long
-                close()
-                if (id != null) onOpenTrail(id)
-            }
-            true
-        }
-    }
-
-    override fun onOpen(item: Any?) {
-        val marker = item as? Marker ?: return
-        mMarkerRef = marker
-        view.findViewById<TextView>(org.osmdroid.library.R.id.bubble_title)?.text =
-            marker.title.orEmpty()
-        view.findViewById<TextView>(org.osmdroid.library.R.id.bubble_description)?.visibility =
-            View.GONE
-        view.findViewById<View>(org.osmdroid.library.R.id.bubble_subdescription)?.visibility =
-            View.GONE
-        view.findViewById<View>(org.osmdroid.library.R.id.bubble_image)?.visibility = View.GONE
     }
 }

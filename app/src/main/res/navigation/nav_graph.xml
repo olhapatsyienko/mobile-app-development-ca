@@ -42,7 +42,7 @@
 
     <fragment
         android:id="@+id/mapPickerFragment"
-        android:name="com.olha.ca1.MapPickerFragment"
+        android:name="com.olha.ca1.views.editlocation.EditLocationView"
         android:label="@string/nav_map_picker">
         <argument
             android:name="id"
