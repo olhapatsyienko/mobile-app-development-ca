@@ -1,6 +1,7 @@
-package com.olha.ca1
+package com.olha.ca1.views.traillist
 
 import android.app.Dialog
+import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
@@ -31,9 +32,14 @@ import androidx.navigation.fragment.FragmentNavigatorExtras
 import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.olha.ca1.R
+import com.olha.ca1.TRAIL_RESULT
+import com.olha.ca1.Trail
 
-// shows every trail, with filters for difficulty and location and a sort order
-class TrailListFragment : Fragment() {
+// this fragment is the view. it creates the presenter and passes itself
+class TrailListView : Fragment() {
+
+    private lateinit var presenter: TrailListPresenter
 
     private lateinit var recyclerView: RecyclerView
     private lateinit var adapter: TrailAdapter
@@ -50,8 +56,8 @@ class TrailListFragment : Fragment() {
     // any change to difficulty, location or sort rebuilds the visible list
     private val spinnerListener = object : AdapterView.OnItemSelectedListener {
         override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-            if (!suppressSpinnerCallback) {
-                refreshList()
+            if (!suppressSpinnerCallback && ::presenter.isInitialized) {
+                presenter.doLoad()
             }
         }
 
@@ -60,13 +66,13 @@ class TrailListFragment : Fragment() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        presenter = TrailListPresenter(this)
         sharedElementEnterTransition = TransitionInflater.from(requireContext())
             .inflateTransition(android.R.transition.move)
         // a save on add or edit comes back as this result, then the list is rebuilt
         setFragmentResultListener(TRAIL_RESULT) { _, _ ->
             if (view != null && ::adapter.isInitialized) {
-                setupLocationFilterOptions()
-                refreshList()
+                presenter.doLoad()
             }
         }
     }
@@ -94,7 +100,7 @@ class TrailListFragment : Fragment() {
             trails = emptyList(),
             onOpen = { trail, photo -> openTrail(trail, photo) },
             onEdit = { trail -> editTrail(trail) },
-            onDelete = { trail -> deleteTrail(trail) }
+            onDelete = { trail -> presenter.doDelete(trail.id) }
         )
 
         recyclerView.layoutManager = LinearLayoutManager(requireContext())
@@ -134,39 +140,60 @@ class TrailListFragment : Fragment() {
             }
         }, viewLifecycleOwner, Lifecycle.State.RESUMED)
 
-        loadTrails()
-    }
-
-    // cloud file first. the Sport Ireland list is only the first upload, when that file is missing.
-    private fun loadTrails() {
-        TrailRoutes.ensure(requireContext()) { result ->
-            if (!isAdded) return@ensure
-            when (result) {
-                TrailRoutes.Load.FAILED -> Toast.makeText(
-                    requireContext(),
-                    "Couldn't reach the database. Showing the trails on this phone.",
-                    Toast.LENGTH_SHORT
-                ).show()
-                TrailRoutes.Load.EMPTY -> Toast.makeText(
-                    requireContext(),
-                    "Couldn't load trails. Showing the saved ones.",
-                    Toast.LENGTH_SHORT
-                ).show()
-                TrailRoutes.Load.READY -> Unit
-            }
-            if (::adapter.isInitialized) {
-                setupLocationFilterOptions()
-                refreshList()
-            }
-        }
+        presenter.doLoad()
     }
 
     // coming back from add or edit should show the latest trails
     override fun onResume() {
         super.onResume()
         if (::adapter.isInitialized) {
-            setupLocationFilterOptions()
-            refreshList()
+            presenter.doLoad()
+        }
+    }
+
+    fun contextIfAdded(): Context? = if (isAdded) context else null
+
+    fun filtersReady(): Boolean {
+        return ::adapter.isInitialized &&
+            ::difficultyFilter.isInitialized &&
+            ::locationFilter.isInitialized &&
+            ::sortSpinner.isInitialized
+    }
+
+    fun allLabel(): String = getString(R.string.filter_all)
+
+    fun selectedDifficulty(): String = difficultyFilter.selectedItem?.toString() ?: allLabel()
+
+    fun selectedLocation(): String = locationFilter.selectedItem?.toString() ?: allLabel()
+
+    fun selectedSort(): String {
+        return sortSpinner.selectedItem?.toString()
+            ?: resources.getStringArray(R.array.sort_options).first()
+    }
+
+    fun showLoadProblem(message: String) {
+        val context = contextIfAdded() ?: return
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    }
+
+    // the presenter sends the trail locations. "All" stays a label on this screen.
+    fun showLocations(locations: List<String>) {
+        if (!::locationFilter.isInitialized) return
+        val previous = locationFilter.selectedItem?.toString()
+        val items = listOf(allLabel()) + locations
+        // replacing the adapter fires onItemSelected, so the callback is paused
+        suppressSpinnerCallback = true
+        locationFilter.adapter = createFilterAdapter(items)
+        val index = items.indexOf(previous).takeIf { it >= 0 } ?: 0
+        locationFilter.setSelection(index)
+        suppressSpinnerCallback = false
+    }
+
+    fun showTrails(trails: List<Trail>) {
+        if (!::adapter.isInitialized) return
+        adapter.updateTrails(trails)
+        if (::filtersToggle.isInitialized) {
+            updateFiltersToggleLabel()
         }
     }
 
@@ -200,7 +227,7 @@ class TrailListFragment : Fragment() {
 
     // "All" and the default sort do not count as active filters
     private fun countActiveFilters(): Int {
-        val allLabel = getString(R.string.filter_all)
+        val allLabel = allLabel()
         val defaultSort = resources.getStringArray(R.array.sort_options).first()
         var count = 0
         if (difficultyFilter.selectedItem?.toString() != null &&
@@ -222,72 +249,23 @@ class TrailListFragment : Fragment() {
     }
 
     private fun setupSpinners() {
-        val allLabel = getString(R.string.filter_all)
-        val difficulties = listOf(allLabel) + resources.getStringArray(R.array.difficulty_levels).toList()
+        val difficulties = listOf(allLabel()) + resources.getStringArray(R.array.difficulty_levels).toList()
         difficultyFilter.adapter = createFilterAdapter(difficulties)
 
         sortSpinner.adapter = createFilterAdapter(
             resources.getStringArray(R.array.sort_options).toList()
         )
 
-        setupLocationFilterOptions()
+        locationFilter.adapter = createFilterAdapter(listOf(allLabel()))
 
         difficultyFilter.onItemSelectedListener = spinnerListener
         locationFilter.onItemSelectedListener = spinnerListener
         sortSpinner.onItemSelectedListener = spinnerListener
     }
 
-    // locations come from the trails themselves, so the list can change after a load or delete
-    private fun setupLocationFilterOptions() {
-        val allLabel = getString(R.string.filter_all)
-        val previous = locationFilter.selectedItem?.toString()
-        val locations = listOf(allLabel) + AppData.trails.findAll()
-            .map { it.location }
-            .distinct()
-            .sorted()
-
-        // replacing the adapter fires onItemSelected, so the callback is paused
-        suppressSpinnerCallback = true
-        locationFilter.adapter = createFilterAdapter(locations)
-        val index = locations.indexOf(previous).takeIf { it >= 0 } ?: 0
-        locationFilter.setSelection(index)
-        suppressSpinnerCallback = false
-    }
-
     private fun createFilterAdapter(items: List<String>): ArrayAdapter<String> {
         return ArrayAdapter(requireContext(), R.layout.spinner_item, items).also {
             it.setDropDownViewResource(R.layout.spinner_item)
-        }
-    }
-
-    // applies the current filters and sort, then hands the result to the adapter
-    private fun refreshList() {
-        val allLabel = getString(R.string.filter_all)
-        val selectedDifficulty = difficultyFilter.selectedItem?.toString() ?: allLabel
-        val selectedLocation = locationFilter.selectedItem?.toString() ?: allLabel
-        val selectedSort = sortSpinner.selectedItem?.toString()
-            ?: resources.getStringArray(R.array.sort_options).first()
-
-        var trails = AppData.trails.findAll().toList()
-
-        if (selectedDifficulty != allLabel) {
-            trails = trails.filter { it.difficulty == selectedDifficulty }
-        }
-        if (selectedLocation != allLabel) {
-            trails = trails.filter { it.location == selectedLocation }
-        }
-
-        trails = when (selectedSort) {
-            "Distance (shortest)" -> trails.sortedBy { it.distance }
-            "Distance (longest)" -> trails.sortedByDescending { it.distance }
-            "Rating (highest)" -> trails.sortedByDescending { it.rating }
-            "Rating (lowest)" -> trails.sortedBy { it.rating }
-            else -> trails.sortedBy { it.id }
-        }
-
-        adapter.updateTrails(trails)
-        if (::filtersToggle.isInitialized) {
-            updateFiltersToggleLabel()
         }
     }
 
@@ -309,13 +287,6 @@ class TrailListFragment : Fragment() {
         )
     }
 
-    private fun deleteTrail(trail: Trail) {
-        AppData.trails.delete(trail.id)
-        TrailCloud.save(requireContext())
-        setupLocationFilterOptions()
-        refreshList()
-    }
-
     // cancel dismisses the dialog and leaves the list as it is
     private fun confirmDeleteAll() {
         val dialog = Dialog(requireContext())
@@ -326,10 +297,7 @@ class TrailListFragment : Fragment() {
             WindowManager.LayoutParams.WRAP_CONTENT
         )
         dialog.findViewById<View>(R.id.deleteAllConfirm).setOnClickListener {
-            AppData.trails.deleteAll()
-            TrailCloud.save(requireContext())
-            setupLocationFilterOptions()
-            refreshList()
+            presenter.doDeleteAll()
             dialog.dismiss()
         }
         dialog.findViewById<View>(R.id.deleteAllCancel).setOnClickListener {

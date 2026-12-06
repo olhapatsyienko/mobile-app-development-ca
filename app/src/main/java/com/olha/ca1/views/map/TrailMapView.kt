@@ -1,5 +1,6 @@
-package com.olha.ca1
+package com.olha.ca1.views.map
 
+import android.content.Context
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -8,6 +9,8 @@ import android.widget.TextView
 import androidx.core.os.bundleOf
 import androidx.fragment.app.Fragment
 import androidx.navigation.fragment.findNavController
+import com.olha.ca1.R
+import com.olha.ca1.TrailNameBubble
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.BoundingBox
@@ -17,10 +20,19 @@ import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 
 // a map of every trail that has coordinates. tapping a pin shows the name, tapping the name opens the trail.
-class TrailMapFragment : Fragment() {
+// this fragment is the view. it creates the presenter and passes itself.
+class TrailMapView : Fragment() {
+
+    private lateinit var presenter: TrailMapPresenter
+
     private var map: MapView? = null
     private var emptyMapText: TextView? = null
     private var framedCount = -1
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        presenter = TrailMapPresenter(this)
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -47,15 +59,13 @@ class TrailMapFragment : Fragment() {
         )
         mapView.controller.setZoom(6.0)
         mapView.controller.setCenter(GeoPoint(53.4, -7.9))
-        TrailRoutes.ensure(requireContext()) {
-            if (isAdded) showTrails()
-        }
+        presenter.doLoad()
     }
 
     override fun onResume() {
         super.onResume()
         map?.onResume()
-        if (map != null) showTrails()
+        if (map != null) presenter.doLoad()
     }
 
     override fun onPause() {
@@ -71,22 +81,22 @@ class TrailMapFragment : Fragment() {
         super.onDestroyView()
     }
 
-    private fun showTrails() {
+    fun contextIfAdded(): Context? = if (isAdded) context else null
+
+    fun showPins(pins: List<TrailPin>) {
         val mapView = map ?: return
         mapView.overlays.clear()
         val points = ArrayList<GeoPoint>()
         val bubble = TrailNameBubble(mapView) { id -> openTrail(id) }
 
-        AppData.trails.findAll().forEach { trail ->
-            val latitude = trail.latitude ?: return@forEach
-            val longitude = trail.longitude ?: return@forEach
-            val point = GeoPoint(latitude, longitude)
+        pins.forEach { pin ->
+            val point = GeoPoint(pin.latitude, pin.longitude)
             points.add(point)
 
             val trailMarker = Marker(mapView).apply {
                 position = point
-                title = trail.name
-                relatedObject = trail.id
+                title = pin.name
+                relatedObject = pin.id
                 setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
                 setPanToView(false)
                 infoWindow = bubble

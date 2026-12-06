@@ -1,4 +1,4 @@
-package com.olha.ca1
+package com.olha.ca1.views.traillist
 
 import android.graphics.drawable.Drawable
 import android.net.Uri
@@ -16,6 +16,10 @@ import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.view.ViewCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
+import com.olha.ca1.R
+import com.olha.ca1.Trail
+import com.olha.ca1.TrailImages
+import com.olha.ca1.trailPhotoTransitionName
 
 // one row per trail. a tap opens it; edit and delete stay on the overflow menu
 class TrailAdapter(

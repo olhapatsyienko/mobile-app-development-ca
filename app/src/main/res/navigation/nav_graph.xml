@@ -12,7 +12,7 @@
 
     <fragment
         android:id="@+id/trailListFragment"
-        android:name="com.olha.ca1.TrailListFragment"
+        android:name="com.olha.ca1.views.traillist.TrailListView"
         android:label="@string/nav_trail_list" />
 
     <fragment
@@ -26,7 +26,7 @@
 
     <fragment
         android:id="@+id/addEditFragment"
-        android:name="com.olha.ca1.AddEditFragment"
+        android:name="com.olha.ca1.views.addedit.AddEditView"
         android:label="@string/nav_add_trail">
         <!-- -1 is a new trail. any other id is the trail being edited -->
         <argument
@@ -37,12 +37,12 @@
 
     <fragment
         android:id="@+id/trailMapFragment"
-        android:name="com.olha.ca1.TrailMapFragment"
+        android:name="com.olha.ca1.views.map.TrailMapView"
         android:label="@string/nav_trail_map" />
 
     <fragment
         android:id="@+id/mapPickerFragment"
-        android:name="com.olha.ca1.MapPickerFragment"
+        android:name="com.olha.ca1.views.editlocation.EditLocationView"
         android:label="@string/nav_map_picker">
         <argument
             android:name="id"
