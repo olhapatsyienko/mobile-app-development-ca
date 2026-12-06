@@ -12,12 +12,14 @@ import android.view.LayoutInflater
 import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.ImageView
+import android.widget.ListView
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
@@ -257,10 +259,38 @@ class TrailListView : Fragment() {
         )
 
         locationFilter.adapter = createFilterAdapter(listOf(allLabel()))
+        // the spinner popup is clipped by the screen. this list has its own height and can scroll.
+        locationFilter.setOnTouchListener { _, event ->
+            if (event.action == MotionEvent.ACTION_UP) showLocationPicker()
+            true
+        }
 
         difficultyFilter.onItemSelectedListener = spinnerListener
         locationFilter.onItemSelectedListener = spinnerListener
         sortSpinner.onItemSelectedListener = spinnerListener
+    }
+
+    private fun showLocationPicker() {
+        val spinnerAdapter = locationFilter.adapter ?: return
+        val items = Array(spinnerAdapter.count) { index ->
+            spinnerAdapter.getItem(index).toString()
+        }
+        val dialog = Dialog(requireContext())
+        dialog.setContentView(R.layout.dialog_location_filter)
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        dialog.window?.setLayout(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.WRAP_CONTENT
+        )
+        dialog.findViewById<ListView>(R.id.locationList).apply {
+            adapter = ArrayAdapter(requireContext(), R.layout.spinner_item, items)
+            setSelection(locationFilter.selectedItemPosition)
+            setOnItemClickListener { _, _, position, _ ->
+                locationFilter.setSelection(position)
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
     }
 
     private fun createFilterAdapter(items: List<String>): ArrayAdapter<String> {

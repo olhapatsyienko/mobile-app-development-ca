@@ -23,7 +23,6 @@ fun trailPhotoTransitionName(trailId: Long) = "trailPhoto_$trailId"
 class TrailFragment : Fragment() {
 
     private var trailId: Long = -1L
-    private var waitingForPhotoTransition = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -54,7 +53,13 @@ class TrailFragment : Fragment() {
         val photo = view.findViewById<View>(R.id.trailPhoto)
         ViewCompat.setTransitionName(photo, trailPhotoTransitionName(trailId))
         postponeEnterTransition()
-        waitingForPhotoTransition = true
+        if (!showTrail()) return
+        val anchor = view.parent as? View
+        if (anchor != null) {
+            anchor.doOnPreDraw { startPostponedEnterTransition() }
+        } else {
+            view.post { startPostponedEnterTransition() }
+        }
 
         view.findViewById<View>(R.id.editButton).setOnClickListener {
             findNavController().navigate(
@@ -71,14 +76,14 @@ class TrailFragment : Fragment() {
     }
 
     // reads the trail again so a save on the edit screen shows up on the way back
-    private fun showTrail() {
-        val root = view ?: return
+    private fun showTrail(): Boolean {
+        val root = view ?: return false
         val trail = AppData.trails.findOne(trailId)
         if (trail == null) {
+            startPostponedEnterTransition()
             Toast.makeText(requireContext(), "Trail not found", Toast.LENGTH_SHORT).show()
-            releasePhotoTransition()
             findNavController().popBackStack()
-            return
+            return false
         }
 
         root.findViewById<TextView>(R.id.nameText).text = trail.name
@@ -91,15 +96,7 @@ class TrailFragment : Fragment() {
         root.findViewById<TextView>(R.id.latitudeText).text = trail.latitude?.toString().orEmpty()
         root.findViewById<TextView>(R.id.longitudeText).text = trail.longitude?.toString().orEmpty()
         showPhoto(trail.imageUri?.let { Uri.parse(it) })
-        releasePhotoTransition()
-    }
-
-    // the enter waits until this photo is on screen, then Back plays that move in reverse
-    private fun releasePhotoTransition() {
-        if (!waitingForPhotoTransition) return
-        waitingForPhotoTransition = false
-        val photo = view?.findViewById<View>(R.id.trailPhoto) ?: return
-        photo.doOnPreDraw { startPostponedEnterTransition() }
+        return true
     }
 
     private fun showPhoto(uri: Uri?) {
