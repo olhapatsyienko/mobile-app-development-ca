@@ -6,8 +6,11 @@ import android.os.Looper
 import android.widget.Toast
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.DataSnapshot
+import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.FirebaseDatabase
+import com.google.firebase.database.MutableData
+import com.google.firebase.database.Transaction
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -16,6 +19,9 @@ import java.io.File
 // photos stay on this phone. the phone still reads AppData while the app is open.
 object TrailCloud {
     private const val NODE = "trails"
+    private const val SHARED = "shared"
+    private const val NEXT_ID = "nextId"
+    private const val FIRST_SHARED_ID = 1_000_000L
     // whose list is in AppData. a different login clears it before the next read.
     private var accountId: String? = null
 
@@ -69,7 +75,11 @@ object TrailCloud {
 
     fun save(context: Context) {
         val appContext = context.applicationContext
-        val snapshot = AppData.trails.findAll().map { it.copy() }
+        val uid = currentUid()
+        // a shared trail belongs here only when this account created it
+        val snapshot = AppData.trails.findAll()
+            .filter { trail -> !trail.shared || trail.ownerUid == uid }
+            .map { it.copy() }
         // write the phone copy before returning, so a restart cannot miss this change
         try {
             writeLocal(appContext, snapshot)
@@ -80,6 +90,84 @@ object TrailCloud {
         node.setValue(snapshot.map { trailMap(it) })
             .addOnFailureListener {
                 toast(appContext, "Couldn't save trails to the database.")
+            }
+    }
+
+    // /shared/nextId. the first id is 1000000, and each call takes the next one.
+    // nothing on screen calls this yet, so the node stays absent until a later commit.
+    fun allocateSharedId(context: Context, onId: (Long?) -> Unit) {
+        val node = sharedRoot(context.applicationContext)?.child(NEXT_ID)
+        if (node == null) {
+            onId(null)
+            return
+        }
+        node.runTransaction(object : Transaction.Handler {
+            override fun doTransaction(currentData: MutableData): Transaction.Result {
+                val current = longOrNull(currentData.value)
+                val next = if (current == null || current < FIRST_SHARED_ID) {
+                    FIRST_SHARED_ID
+                } else {
+                    current + 1
+                }
+                currentData.value = next
+                return Transaction.success(currentData)
+            }
+
+            override fun onComplete(
+                error: DatabaseError?,
+                committed: Boolean,
+                snapshot: DataSnapshot?
+            ) {
+                if (error != null || !committed || snapshot == null) {
+                    onId(null)
+                    return
+                }
+                onId(longOrNull(snapshot.value))
+            }
+        })
+    }
+
+    // /shared/trails. an empty node is an empty list. null means the read failed.
+    fun readShared(context: Context, onDone: (List<Trail>?) -> Unit) {
+        val node = sharedRoot(context.applicationContext)?.child(NODE)
+        if (node == null) {
+            onDone(null)
+            return
+        }
+        node.get()
+            .addOnSuccessListener { snap ->
+                if (!snap.exists()) {
+                    onDone(emptyList())
+                    return@addOnSuccessListener
+                }
+                val trails = fromSnapshot(snap)
+                if (trails == null) {
+                    onDone(null)
+                    return@addOnSuccessListener
+                }
+                for (trail in trails) trail.shared = true
+                onDone(trails)
+            }
+            .addOnFailureListener { onDone(null) }
+    }
+
+    // one child at /shared/trails/{id}. the stored copy is marked shared.
+    fun writeShared(context: Context, trail: Trail) {
+        val appContext = context.applicationContext
+        val node = sharedRoot(appContext)?.child(NODE) ?: return
+        val stored = trail.copy(shared = true)
+        node.child(stored.id.toString()).setValue(trailMap(stored))
+            .addOnFailureListener {
+                toast(appContext, "Couldn't save the shared trail.")
+            }
+    }
+
+    fun removeShared(context: Context, id: Long) {
+        val appContext = context.applicationContext
+        val node = sharedRoot(appContext)?.child(NODE) ?: return
+        node.child(id.toString()).removeValue()
+            .addOnFailureListener {
+                toast(appContext, "Couldn't remove the shared trail.")
             }
     }
 
@@ -125,6 +213,9 @@ object TrailCloud {
                     .put("distance", trail.distance)
                     .put("rating", trail.rating)
                     .put("image", trail.imageUri ?: "")
+                    .put("ownerUid", trail.ownerUid)
+                    .put("ownerName", trail.ownerName)
+                    .put("shared", trail.shared)
             )
         }
         file.writeText(JSONObject().put("trails", array).toString())
@@ -163,6 +254,16 @@ object TrailCloud {
         }
     }
 
+    // /shared, for the public list and the id counter. no account id on this path.
+    private fun sharedRoot(context: Context): DatabaseReference? {
+        if (AppFirebase.start(context) == null) return null
+        return try {
+            FirebaseDatabase.getInstance().reference.child(SHARED)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun trailMap(trail: Trail): Map<String, Any> {
         val values = mutableMapOf<String, Any>(
             "id" to trail.id,
@@ -171,7 +272,10 @@ object TrailCloud {
             "location" to trail.location,
             "difficulty" to trail.difficulty,
             "distance" to trail.distance,
-            "rating" to trail.rating
+            "rating" to trail.rating,
+            "ownerUid" to trail.ownerUid,
+            "ownerName" to trail.ownerName,
+            "shared" to trail.shared
         )
         trail.latitude?.let { values["latitude"] = it }
         trail.longitude?.let { values["longitude"] = it }
@@ -192,7 +296,10 @@ object TrailCloud {
                             longitude = optionalDouble(child, "longitude"),
                             difficulty = child.child("difficulty").getValue(String::class.java) ?: "",
                             distance = doubleValue(child, "distance"),
-                            rating = doubleValue(child, "rating")
+                            rating = doubleValue(child, "rating"),
+                            ownerUid = child.child("ownerUid").getValue(String::class.java) ?: "",
+                            ownerName = child.child("ownerName").getValue(String::class.java) ?: "",
+                            shared = boolValue(child, "shared")
                         )
                     )
                 }
@@ -203,12 +310,29 @@ object TrailCloud {
     }
 
     private fun longValue(snap: DataSnapshot, key: String): Long {
-        return when (val value = snap.child(key).value) {
+        return longOrNull(snap.child(key).value) ?: 0L
+    }
+
+    // a missing flag stays false, including trails saved before sharing existed
+    private fun boolValue(snap: DataSnapshot, key: String): Boolean {
+        val child = snap.child(key)
+        if (!child.exists()) return false
+        return when (val value = child.value) {
+            is Boolean -> value
+            is String -> value.equals("true", ignoreCase = true)
+            is Long -> value != 0L
+            is Int -> value != 0
+            else -> false
+        }
+    }
+
+    private fun longOrNull(value: Any?): Long? {
+        return when (value) {
             is Long -> value
             is Int -> value.toLong()
             is Double -> value.toLong()
-            is String -> value.toLongOrNull() ?: 0L
-            else -> 0L
+            is String -> value.toLongOrNull()
+            else -> null
         }
     }
 
@@ -260,7 +384,10 @@ object TrailCloud {
                             difficulty = item.optString("difficulty"),
                             distance = item.optDouble("distance", 0.0),
                             rating = item.optDouble("rating", 0.0),
-                            imageUri = image.takeIf { it.isNotBlank() }
+                            imageUri = image.takeIf { it.isNotBlank() },
+                            ownerUid = item.optString("ownerUid"),
+                            ownerName = item.optString("ownerName"),
+                            shared = item.optBoolean("shared", false)
                         )
                     )
                 }

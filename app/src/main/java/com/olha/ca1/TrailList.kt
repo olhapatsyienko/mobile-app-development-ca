@@ -41,6 +41,9 @@ class TrailList {
             found.distance = trail.distance
             found.rating = trail.rating
             found.imageUri = trail.imageUri
+            found.ownerUid = trail.ownerUid
+            found.ownerName = trail.ownerName
+            found.shared = trail.shared
             true
         } else {
             false
