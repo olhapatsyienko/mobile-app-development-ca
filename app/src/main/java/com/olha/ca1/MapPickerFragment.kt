@@ -230,7 +230,7 @@ class MapPickerFragment : Fragment() {
 }
 
 // osmdroid name bubble. a tap on the bubble opens the trail, a tap on the pin only shows the name
-internal class TrailNameBubble(
+class TrailNameBubble(
     mapView: MapView,
     private val onOpenTrail: (Long) -> Unit
 ) : MarkerInfoWindow(org.osmdroid.library.R.layout.bonuspack_bubble, mapView) {

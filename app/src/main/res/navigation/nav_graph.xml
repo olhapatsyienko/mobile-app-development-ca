@@ -37,7 +37,7 @@
 
     <fragment
         android:id="@+id/trailMapFragment"
-        android:name="com.olha.ca1.TrailMapFragment"
+        android:name="com.olha.ca1.views.map.TrailMapView"
         android:label="@string/nav_trail_map" />
 
     <fragment
