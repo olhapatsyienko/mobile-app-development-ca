@@ -1,47 +1,49 @@
 # HikingHub
 
-Android app for browsing and managing hiking trails. Continuous assesment for the Mobile App Development module.
+Android app for browsing and managing hiking trails. Continuous assessment for the Mobile App Development module.
 
 ## Functionality
 
-HikingHub lets a user browse Irish walking trails and manage the list during the current session. From the home screen or the navigation drawer, the user opens the trail list, which shows each trail’s name, description, location, difficulty, distance and rating. Trails can be added, edited or deleted. The add and edit form checks that the name, description, location and distance are valid before saving. The list can be filtered by difficulty (Easy, Moderate, Strenuous) and location and sorted by distance or rating. Sample trails are loaded from an API and kept in memory for the session only.
+HikingHub starts with sign in or sign up. After login, the home screen shows who is signed in and opens the trail list. Each trail shows a photo, name, description, location, difficulty, distance and rating. Trails can be added, edited or deleted. The add and edit form checks the name, description, location and distance, and a trail can be placed by choosing a point on the map. The list can be filtered by difficulty (Easy, Moderate, Strenuous) and location, and sorted by distance or rating. All of the trails are also shown together on a map of Ireland.
 
 ## Features
 
-- **Home**: starting screen with a link to the trail list
-- **Navigation drawer**: Home, trail list, and add a trail
-- **Trail list**: name, description, location, difficulty, distance (km), and rating
-- **Add and edit**: form with input checks for name, description, location, and distance
+- **Sign in and sign up**: email and password
+- **Home**: signed-in user, with a link to the trail list
+- **Navigation drawer**: move between the main screens
+- **Trail list**: photo, name, description, location, difficulty, distance (km), and rating
+- **Add and edit**: form with input checks, a map point, difficulty, distance, rating, and a photo
 - **Delete**: remove a trail from the list
 - **Filters**: difficulty (Easy, Moderate, Strenuous) and location, in a collapsible panel
 - **Sort**: by distance or rating, shortest/longest and highest/lowest
-
-Sample Irish walking trails are included using API. Trail data is held in memory for the current session.
+- **Trail map**: every trail with coordinates, shown on a map of Ireland
 
 ## Screenshots
 
+**Sign in**
+
+![Sign in](pictures/login.png)
+
 **Home**
 
-![Home screen](pictures/main_page.jpg)
-
-**Navigation drawer**
-
-![Navigation drawer](pictures/drawer_view.jpg)
+![Home screen](pictures/home.png)
 
 **Trail list**
 
-![Trail list](pictures/list_view.jpg)
+![Trail list](pictures/trail_list.png)
 
 **Filters**
 
-![Filters](pictures/filters_view.jpg)
+![Filters](pictures/filters.png)
+
+**Trail map**
+
+![Trail map](pictures/trail_map.png)
 
 **Add a trail**
 
-![Add a trail](pictures/add_view.jpg)
+![Add a trail](pictures/add_trail.png)
 
 ## UML diagram
 
 ![HikingHub UML diagram](pictures/uml-diagram.png)
-
-
